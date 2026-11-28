@@ -686,6 +686,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	accessAllowlist, err := auth.ParseAccessAllowlist(os.Getenv("ACCESS_ALLOWED_EMAILS"), accessAllowlistEmailLookup(queries))
+	if err != nil {
+		slog.Error("invalid ACCESS_ALLOWED_EMAILS", "error", err)
+		os.Exit(1)
+	}
+	auth.SetAccessAllowlist(accessAllowlist)
+
 	r, h := NewRouterWithOptions(pool, hub, bus, analyticsClient, storeRedis, RouterOptions{
 		InboxReadMetrics:    inboxReadMetrics,
 		HTTPMetrics:         httpMetrics,
@@ -775,6 +782,7 @@ func main() {
 	go runSourceContextSweeper(sweepCtx, taskSvc)
 	go inboxTrimmer.Run(sweepCtx)
 	go runEnvironmentLogSweeper(sweepCtx, queries)
+	go runCommentIdempotencySweeper(sweepCtx, queries)
 	if h.ConnectedApps != nil {
 		go h.ConnectedApps.RunSweeper(sweepCtx)
 	}
