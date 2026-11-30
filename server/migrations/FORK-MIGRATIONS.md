@@ -81,3 +81,5 @@ From the repository root, with the checkout's managed test environment active:
 (cd server && go test -race ./internal/migrations -count=1)
 (cd server && go test -race ./cmd/migrate -run '^TestFork.*PrefixCollisionsUpgrade$' -count=1 -v)
 ```
+
+The fork retains published 757_agent_tool_details_visibility rather than replaying byte-identical upstream 761_agent_tool_details_visibility. It coexists with 757_verification_code_hash_and_lockout (separate tables); 758_verification_code_lockout_email_idx follows the verification migration. PostgreSQL regression: TestForkToolDetailsAndVerificationPrefixCollisionUpgrade.
