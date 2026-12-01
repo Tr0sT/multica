@@ -89,9 +89,38 @@ func (c *mattermostChannel) withHistory(ctx context.Context, msg channel.Inbound
 		refs, _ := c.fileReferences(lookupCtx, []Post{trigger})
 		return "[Mattermost context unavailable. Tell the user that history could not be loaded; do not invent a summary.]\n\n" + appendCurrentFiles(msg.Text, refs[trigger.ID])
 	}
-	refs, filesPartial := c.fileReferences(lookupCtx, append([]Post{trigger}, posts...))
+	// The channel window limits conversation text. A threaded invocation can
+	// also refer to files on earlier posts in its own thread.
+	var threadFiles []Post
+	if trigger.RootID != "" && c.attachmentMode == AttachmentsLinks && c.fileLinks != nil {
+		thread := posts
+		if c.contextSettings.Mode == ContextChannel {
+			var truncated bool
+			thread, truncated, err = c.rest.readHistory(lookupCtx, trigger, ContextSettings{Mode: ContextThread})
+			partial = partial || truncated || err != nil
+		}
+		threadFiles = threadAttachmentPosts(thread, trigger.RootID)
+	}
+	candidates := append([]Post{trigger}, threadFiles...)
+	refs, filesPartial := c.fileReferences(lookupCtx, append(candidates, posts...))
+	current := appendCurrentFiles(msg.Text, refs[trigger.ID])
 	names := c.rest.historyUsernames(lookupCtx, posts)
-	return renderHistory(appendCurrentFiles(msg.Text, refs[trigger.ID]), posts, names, c.serverURL, c.contextSettings, trigger.CreateAt, partial || filesPartial, refs)
+	return renderHistory(current, posts, names, c.serverURL, c.contextSettings, trigger.CreateAt, partial || filesPartial, refs, threadFiles)
+}
+
+// Reserve the first slots in the bounded file catalog for the root and replies.
+func threadAttachmentPosts(thread []Post, rootID string) []Post {
+	var posts []Post
+	for _, p := range thread {
+		if len(p.FileIDs) > 0 {
+			posts = append(posts, p)
+			if p.ID == rootID {
+				copy(posts[1:], posts[:len(posts)-1])
+				posts[0] = p
+			}
+		}
+	}
+	return posts
 }
 
 // readHistory pages through history, never using 'since' (which can omit intermediate posts).
@@ -163,6 +192,14 @@ func (c *restClient) readHistory(ctx context.Context, trigger Post, settings Con
 		}
 		sort.Slice(posts, func(i, j int) bool { return postBefore(posts[j], posts[i]) })
 		if len(posts) > maxHistoryPosts {
+			if settings.Mode == ContextThread {
+				for _, p := range posts[maxHistoryPosts:] {
+					if p.ID == trigger.RootID {
+						posts[maxHistoryPosts-1] = p
+						break
+					}
+				}
+			}
 			return posts[:maxHistoryPosts], true, nil
 		}
 		if !more || reachedCutoff {
@@ -215,7 +252,7 @@ type historyEntry struct {
 	Files     []fileReference `json:"files,omitempty"`
 }
 
-func renderHistory(instruction string, posts []Post, names map[string]string, base string, settings ContextSettings, through int64, partial bool, files map[string][]fileReference) string {
+func renderHistory(instruction string, posts []Post, names map[string]string, base string, settings ContextSettings, through int64, partial bool, files map[string][]fileReference, threadFiles []Post) string {
 	entries := make([]json.RawMessage, 0, len(posts))
 	used := 2 // JSON array delimiters.
 	// Input is newest-first so the byte budget keeps the most recent discussion.
@@ -238,13 +275,29 @@ func renderHistory(instruction string, posts []Post, names map[string]string, ba
 		entries = append(entries, entry)
 		used += len(entry) + 1
 	}
+	if len(threadFiles) > 0 {
+		// Keep overlapping references on the history entry that already owns them.
+		inHistory := make(map[string]bool, len(entries))
+		for _, p := range posts[:len(entries)] {
+			inHistory[p.ID] = true
+		}
+		var extra []fileReference
+		for _, p := range threadFiles {
+			if !inHistory[p.ID] {
+				extra = append(extra, files[p.ID]...)
+			}
+		}
+		if len(extra) > 0 {
+			instruction = "Earlier attachments in the invoked Mattermost thread:\n" + attachmentBlock(extra) + "\n\n" + instruction
+		}
+	}
 	for i, j := 0, len(entries)-1; i < j; i, j = i+1, j-1 {
 		entries[i], entries[j] = entries[j], entries[i]
 	}
 	encoded, _ := json.Marshal(entries)
 	status := "complete"
 	if partial {
-		status = "partial: history was truncated; tell the user the summary does not cover the full discussion"
+		status = "partial: some history or attachments could not be included; tell the user about the incomplete context"
 	}
 	// JSON escapes delimiters inside historical text; CommandText stays the user's instruction.
 	scope := settings.Mode

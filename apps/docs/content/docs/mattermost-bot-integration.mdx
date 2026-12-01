@@ -128,10 +128,10 @@ The bot can send images and files produced by the agent. The agent uses `multica
 
 **Attachments sent to agent** applies to the current message and the selected history:
 
-- **Send links** (default): pass filenames, MIME types, sizes and temporary download links. File contents, thumbnails and video frames are not loaded into the conversation. The agent is instructed to download only files needed for the user's request with `multica attachment download '<download_url>' -o ./attachments`.
+- **Send links** (default): pass filenames, MIME types, sizes and temporary download links. File contents, thumbnails and video frames are not loaded into the conversation. The agent is instructed to download only files needed for the user's request with `multica attachment download <download_ref> -o ./attachments`. The CLI resolves the short reference in the current run. It also accepts the original temporary link.
 - **Do not send**: omit attachment references. Messages containing text still work; file-only messages receive an unsupported-content notice when addressed to the bot.
 
-At most 50 file references are included per request, prioritizing the current message and then recent history. Missing metadata is marked unavailable and truncated lists are marked partial. File-only direct messages also reach the agent in link mode; without an instruction, it asks what to do. Unaddressed channel files stay silent.
+Each request includes up to 50 file references. In channel history mode, a mention inside a thread includes files from its root and earlier replies even outside the channel history window. Files on the current message take priority, followed by the thread and then the rest of the selected history. Missing metadata is marked unavailable and truncated lists are marked partial. File-only direct messages also reach the agent in link mode; without an instruction, it asks what to do. Unaddressed channel files stay silent.
 
 Links require `MULTICA_PUBLIC_URL` and a matching Multica CLI version on the agent runtime. They grant access to a single file for 24 hours and must be kept private. Disabling or changing the installation, moving it to another workspace, deleting the source post or losing bot access makes old links unusable. Expired links require the user to share the file again or invoke the bot with history that includes it. Incoming link mode does not require object storage; files remain in Mattermost until explicitly downloaded.
 
