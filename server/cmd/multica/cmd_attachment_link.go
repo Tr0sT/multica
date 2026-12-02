@@ -29,7 +29,7 @@ func downloadMattermostFileLink(cmd *cobra.Command, client *cli.APIClient, link 
 	ctx, cancel := context.WithTimeout(cmd.Context(), cli.AtLeastAPITimeout(5*time.Minute))
 	defer cancel()
 	// Redeem at the configured backend, including when the daemon uses a local API URL.
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, client.BaseURL+endpoint+"?"+query.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, client.BaseURL+endpoint+"?"+u.RawQuery, nil)
 	if err != nil {
 		return fmt.Errorf("invalid Multica server URL")
 	}

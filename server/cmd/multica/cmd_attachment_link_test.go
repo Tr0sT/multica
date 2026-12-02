@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/multica-ai/multica/server/internal/cli"
+	"github.com/multica-ai/multica/server/internal/mattermostfile"
 )
 
 func TestAttachmentLinkStreamsPrivatelyToConfiguredServerWithoutOverwriting(t *testing.T) {
@@ -82,5 +84,69 @@ func TestAttachmentLinkRejectsRedirectsAndTruncatedDownloads(t *testing.T) {
 				t.Fatal("failed download left a partial file")
 			}
 		})
+	}
+}
+
+func TestAttachmentDownloadSelectsExactRunLink(t *testing.T) {
+	// Percent escaping makes a decode/re-encode observable on the wire.
+	ticket := strings.Repeat("aB09_-", 96) + "-Z"
+	rawQuery := "ticket=" + ticket[:576] + "%2dZ"
+	base := "https://public-multica.test/api/mattermost/files/download?"
+	chosen := base + rawQuery
+	ref := mattermostfile.Ref(chosen)
+	other := base + "ticket=another-file"
+	entry := func(link string) map[string]string {
+		return map[string]string{"download_url": link, "download_ref": mattermostfile.Ref(link)}
+	}
+	history, _ := json.Marshal([]any{map[string]any{"files": []any{entry(chosen)}}})
+	// Even a second entry naming the chosen handle cannot substitute a different URL.
+	current, _ := json.Marshal([]any{entry(other), map[string]string{"download_ref": ref, "download_url": other}})
+	input := "<mattermost_history>\n" + string(history) + "\n</mattermost_history>\n\ninspect the screenshot\n<mattermost_attachments>\n" + string(current) + "\n</mattermost_attachments>"
+	path, err := mattermostfile.WriteCatalog(t.TempDir(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(mattermostfile.CatalogEnv, path)
+	calls := 0
+	want := []byte{0x89, 'P', 'N', 'G', 0x00, 0xff}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.Path != "/api/mattermost/files/download" || r.URL.RawQuery != rawQuery || r.URL.Query().Get("ticket") != ticket || r.Header.Get("Authorization") != "" {
+			t.Error("selected file request changed the ticket, endpoint or credentials")
+		}
+		if calls == 2 {
+			w.WriteHeader(http.StatusGone)
+			return
+		}
+		w.Header().Set("Content-Disposition", `attachment; filename="screen.png"`)
+		_, _ = w.Write(want)
+	}))
+	defer srv.Close()
+	setCLITestServerEnv(t, srv.URL)
+	t.Setenv("MULTICA_TOKEN", "mat_test-token")
+	cmd := newAttachmentDownloadTestCmd()
+	cmd.SetContext(t.Context())
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	dir := t.TempDir()
+	_ = cmd.Flags().Set("output-dir", dir)
+	if err := runAttachmentDownload(cmd, []string{ref}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "screen.png"))
+	if err != nil || !bytes.Equal(got, want) || strings.Contains(out.String(), "ticket") {
+		t.Fatal("selected download lost bytes or exposed a ticket")
+	}
+	dir = t.TempDir()
+	_ = cmd.Flags().Set("output-dir", dir)
+	if err := runAttachmentDownload(cmd, []string{ref}); err == nil || !strings.Contains(err.Error(), "HTTP 410") {
+		t.Fatalf("revoked reference error = %v", err)
+	}
+	if err := runAttachmentDownload(cmd, []string{mattermostfile.Ref("absent")}); err == nil {
+		t.Fatal("resolved a reference outside the run input")
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 0 || calls != 2 {
+		t.Fatal("failed selection fetched another file or wrote partial output")
 	}
 }

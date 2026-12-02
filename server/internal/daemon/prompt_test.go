@@ -657,6 +657,7 @@ func TestMattermostPromptConnectsGitHistoryToTasks(t *testing.T) {
 				"diffs",
 				"does not prove completion",
 				"tracker is unavailable",
+				"multica attachment download <download_ref>",
 				"multica attachment download '<download_url>'",
 				"do not fetch or analyze every file in history",
 			} {
