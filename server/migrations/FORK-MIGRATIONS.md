@@ -83,3 +83,23 @@ From the repository root, with the checkout's managed test environment active:
 ```
 
 The fork retains published 757_agent_tool_details_visibility rather than replaying byte-identical upstream 761_agent_tool_details_visibility. It coexists with 757_verification_code_hash_and_lockout (separate tables); 758_verification_code_lockout_email_idx follows the verification migration. PostgreSQL regression: TestForkToolDetailsAndVerificationPrefixCollisionUpgrade.
+
+## issue.origin_type CHECK
+
+`issue_origin_type_check` is widened by dropping and recreating it from a full
+literal list. The fork's `585_issue_origin_mattermost_chat` and upstream's
+`667_issue_origin_weixin_chat` each list their own origin only, so the one applied
+second removes the other. `764_issue_origin_channel_union` /
+`765_issue_origin_channel_union_validate` recreate the union, and the
+pre-migration hooks for `586_…_validate` and `668_…_validate` in
+`server/cmd/migrate/main.go` apply the same list before either VALIDATE, so
+existing rows of the other origin do not abort an upgrade.
+
+When upstream publishes another migration that recreates this constraint:
+
+1. Register `widenIssueOriginCheckHook` for its VALIDATE migration and add the
+   new origin to the hook's list.
+2. Add a new union migration pair with the same list, numbered above it.
+3. Extend `server/cmd/migrate/fork_issue_origin_union_test.go`.
+
+`TestLastIssueOriginCheckKeepsMattermostChat` fails until step 2 is done.

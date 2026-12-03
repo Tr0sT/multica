@@ -486,6 +486,10 @@ var preMigrationHooks = func() map[string]preMigrationHook {
 		"103_drop_legacy_daily_rollups":                         runTaskUsageHourlyHook,
 		"198_agent_task_attribution_strict_constraint_validate": runAttributionStrictHook,
 		"431_chat_explicit_origin_backfill":                     runChatOriginBackfillHook,
+		// Fork: 585 and 667 each recreate issue_origin_type_check without the
+		// other side's origin. Widen it to the union before either VALIDATE.
+		"586_issue_origin_mattermost_chat_validate": widenIssueOriginCheckHook,
+		"668_issue_origin_weixin_chat_validate":     widenIssueOriginCheckHook,
 	}
 	for version, index := range concurrentIndexCleanups {
 		hooks[version] = cleanupInvalidConcurrentIndexHook(index)
@@ -525,6 +529,33 @@ type rowQuerier interface {
 
 func refuseChannelChatRouteHistoryRollback(ctx context.Context, pool *pgxpool.Pool) error {
 	return refuseChannelChatRouteHistoryRollbackWith(ctx, pool)
+}
+
+// widenIssueOriginCheckHook recreates issue_origin_type_check with every origin
+// the fork (mattermost_chat, migration 585) and upstream (weixin_chat, migration
+// 667) have published. Each of those migrations rebuilds the CHECK from its own
+// literal list, so the one applied second drops the other's value and its
+// VALIDATE step (586 / 668) then fails on rows the first integration created.
+// The list must stay identical to migration 764, which repairs databases that
+// applied 668 before this hook existed. Idempotent: it only widens.
+func widenIssueOriginCheckHook(ctx context.Context, pool *pgxpool.Pool) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("issue origin check hook: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `ALTER TABLE issue DROP CONSTRAINT IF EXISTS issue_origin_type_check`); err != nil {
+		return fmt.Errorf("issue origin check hook: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `ALTER TABLE issue ADD CONSTRAINT issue_origin_type_check
+		CHECK (origin_type IN ('autopilot', 'quick_create', 'lark_chat', 'slack_chat', 'agent_create', 'dingtalk_chat', 'wecom_chat', 'telegram_chat', 'mattermost_chat', 'weixin_chat'))
+		NOT VALID`); err != nil {
+		return fmt.Errorf("issue origin check hook: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("issue origin check hook: %w", err)
+	}
+	return nil
 }
 
 func runChatOriginBackfillHook(ctx context.Context, pool *pgxpool.Pool) error {
