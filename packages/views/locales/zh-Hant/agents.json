@@ -696,7 +696,8 @@
       "add_dialog_confirm_default": "新增",
       "add_dialog_confirm_other": "新增 {{count}} 個 skill",
       "add_dialog_cancel": "取消",
-      "add_failed_toast": "新增 skill 失敗"
+      "add_failed_toast": "新增 skill 失敗",
+      "runtime_overridden_badge": "已由指派的 skill 覆寫"
     },
     "activity": {
       "status": {

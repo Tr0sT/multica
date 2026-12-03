@@ -693,7 +693,8 @@
       "add_dialog_confirm_one": "Añadir {{count}} skill",
       "add_dialog_confirm_other": "Añadir {{count}} skills",
       "add_dialog_cancel": "Cancelar",
-      "add_failed_toast": "No se ha podido añadir la skill"
+      "add_failed_toast": "No se ha podido añadir la skill",
+      "runtime_overridden_badge": "Sustituido por una habilidad asignada"
     },
     "activity": {
       "status": {

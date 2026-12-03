@@ -762,7 +762,8 @@
       "add_dialog_cancel": "Отмена",
       "add_failed_toast": "Не удалось добавить навык",
       "add_dialog_confirm_few": "Добавить навыков: {{count}}",
-      "add_dialog_confirm_many": "Добавить навыков: {{count}}"
+      "add_dialog_confirm_many": "Добавить навыков: {{count}}",
+      "runtime_overridden_badge": "Переопределено назначенным навыком"
     },
     "activity": {
       "status": {
