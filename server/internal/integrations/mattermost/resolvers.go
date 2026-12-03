@@ -173,6 +173,11 @@ func (r *identityResolver) ResolveSender(ctx context.Context, inst engine.Resolv
 			}
 			return engine.ResolvedIdentity{}, err
 		}
+		if binding.ChannelType != string(TypeMattermost) {
+			// Bindings are keyed by installation and platform user id only.
+			// Honor the ones this adapter's own confirmation step created.
+			return engine.ResolvedIdentity{}, engine.ErrSenderUnbound
+		}
 		userID = binding.MulticaUserID
 	}
 	// Unlinked access explicitly delegates the installer's access; the engine still

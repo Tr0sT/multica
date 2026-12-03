@@ -182,6 +182,39 @@ func TestAnyoneAccessDoesNotRequireAnAccountBindingDB(t *testing.T) {
 	}
 }
 
+func TestMemberAccessHonorsOnlyMattermostBindingsDB(t *testing.T) {
+	fx, q, agent := mattermostDBFixture(t)
+	installation := fx.Insert(t, "channel_installation", dbfx.Cols{
+		"workspace_id": fx.WorkspaceID, "agent_id": agent, "channel_type": "mattermost",
+		"config": `{"app_id":"members-bot","access_mode":"members"}`, "status": "active", "installer_user_id": fx.UserID,
+	})
+	row, err := q.GetChannelInstallation(context.Background(), db.GetChannelInstallationParams{
+		ID: mmUUID(t, installation), ChannelType: "mattermost",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst := engine.ResolvedInstallation{
+		ID: row.ID, WorkspaceID: row.WorkspaceID, AgentID: row.AgentID,
+		InstallerUserID: row.InstallerUserID, Active: true, Platform: row,
+	}
+	msg := channel.InboundMessage{Source: channel.Source{SenderID: "external-user", ChatType: channel.ChatTypeP2P}}
+	binding := fx.Insert(t, "channel_user_binding", dbfx.Cols{
+		"workspace_id": fx.WorkspaceID, "multica_user_id": fx.UserID, "installation_id": installation,
+		"channel_type": "slack", "channel_user_id": "external-user", "config": "{}",
+	})
+	if _, err := (&identityResolver{q: q}).ResolveSender(context.Background(), inst, msg); !errors.Is(err, engine.ErrSenderUnbound) {
+		t.Fatalf("binding of another channel type linked the sender: %v", err)
+	}
+	if _, err := fx.Pool.Exec(context.Background(), `UPDATE channel_user_binding SET channel_type='mattermost' WHERE id=$1`, binding); err != nil {
+		t.Fatal(err)
+	}
+	identity, err := (&identityResolver{q: q}).ResolveSender(context.Background(), inst, msg)
+	if err != nil || identity.UserID != row.InstallerUserID {
+		t.Fatalf("Mattermost binding not honored: identity=%+v, error=%v", identity, err)
+	}
+}
+
 func TestPublicAccessRoutesAndRevocationDB(t *testing.T) {
 	for _, mode := range []AccessMode{AccessAnyone, AccessAllowlist} {
 		t.Run(string(mode), func(t *testing.T) { testUnlinkedAccessRoutesAndRevocation(t, mode) })
