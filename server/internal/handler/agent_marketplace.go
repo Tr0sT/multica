@@ -162,7 +162,21 @@ func (h *Handler) ListAgentMarketplaces(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{"marketplaces": sources, "plugins": plugins})
 }
 
+// marketplaceHumanOnly keeps catalog and selection changes with a person. The
+// packages an agent loads decide what it executes, so they follow the rule
+// UpdateAgent applies to mcp_config and custom_args.
+func marketplaceHumanOnly(w http.ResponseWriter, r *http.Request) bool {
+	if isMachineCredentialActor(r) {
+		writeError(w, http.StatusForbidden, humanActorOnlyMessage)
+		return false
+	}
+	return true
+}
+
 func (h *Handler) CreateAgentMarketplace(w http.ResponseWriter, r *http.Request) {
+	if !marketplaceHumanOnly(w, r) {
+		return
+	}
 	workspaceID, ok := h.marketplaceWorkspace(w, r)
 	if !ok {
 		return
@@ -202,6 +216,9 @@ func (h *Handler) CreateAgentMarketplace(w http.ResponseWriter, r *http.Request)
 }
 
 func (h *Handler) RefreshAgentMarketplace(w http.ResponseWriter, r *http.Request) {
+	if !marketplaceHumanOnly(w, r) {
+		return
+	}
 	marketplace, ok := h.loadAgentMarketplace(w, r, true)
 	if !ok {
 		return
@@ -237,6 +254,9 @@ func (h *Handler) RefreshAgentMarketplace(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Handler) DeleteAgentMarketplace(w http.ResponseWriter, r *http.Request) {
+	if !marketplaceHumanOnly(w, r) {
+		return
+	}
 	marketplace, ok := h.loadAgentMarketplace(w, r, true)
 	if !ok {
 		return
@@ -293,6 +313,9 @@ func (h *Handler) GetAgentPluginSelection(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Handler) SetAgentPluginSelection(w http.ResponseWriter, r *http.Request) {
+	if !marketplaceHumanOnly(w, r) {
+		return
+	}
 	agent, ok := h.loadAgentForUser(w, r, chi.URLParam(r, "id"))
 	if !ok || !h.canManageAgent(w, r, agent) {
 		return

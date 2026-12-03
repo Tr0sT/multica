@@ -136,6 +136,50 @@ func TestAgentMarketplaceAccessAndInputValidation(t *testing.T) {
 	testutil.Call(t, testHandler.SetAgentPluginSelection, req).Want(http.StatusForbidden)
 }
 
+func TestAgentMarketplaceChangesRequireHumanActor(t *testing.T) {
+	runtimeID := marketplaceTestRuntime(t, testUserID)
+	agentID := dbfx.Agent(t, "Plugin worker", runtimeID)
+	sourceID := dbfx.Insert(t, "agent_marketplace", testutil.Cols{
+		"workspace_id": testWorkspaceID, "source_url": "https://example.test/human-only-" + runtimeID + ".git",
+		"fetch_runtime_id": runtimeID, "created_by": testUserID,
+	})
+	selection := func() *http.Request {
+		return withURLParam(newRequest(http.MethodPut, "/marketplace-plugins", map[string]any{"plugins": []agentplugins.Selection{}}), "id", agentID)
+	}
+	changes := map[string]struct {
+		handler http.HandlerFunc
+		request func() *http.Request
+	}{
+		"connect": {testHandler.CreateAgentMarketplace, func() *http.Request {
+			return newRequest(http.MethodPost, "/api/agent-marketplaces", map[string]any{
+				"url": "https://example.test/team/human-only-" + runtimeID + ".git", "runtime_id": runtimeID,
+			})
+		}},
+		"refresh": {testHandler.RefreshAgentMarketplace, func() *http.Request {
+			return withURLParam(newRequest(http.MethodPost, "/refresh", map[string]any{"runtime_id": runtimeID}), "id", sourceID)
+		}},
+		"disconnect": {testHandler.DeleteAgentMarketplace, func() *http.Request {
+			return withURLParam(newRequest(http.MethodDelete, "/", nil), "id", sourceID)
+		}},
+		"select": {testHandler.SetAgentPluginSelection, selection},
+	}
+	// The same requests succeed for the person these credentials act for, so
+	// the refusal below is the actor rule and nothing else.
+	for _, source := range []string{"task_token", "cloud_pat"} {
+		for name, change := range changes {
+			req := change.request()
+			req.Header.Set("X-Actor-Source", source)
+			testutil.Call(t, change.handler, req).Want(http.StatusForbidden)
+			var kept int
+			if err := testPool.QueryRow(context.Background(), "SELECT count(*) FROM agent_marketplace WHERE id = $1", sourceID).Scan(&kept); err != nil || kept != 1 {
+				t.Fatalf("%s as %s changed the catalog: kept=%d err=%v", name, source, kept, err)
+			}
+		}
+	}
+	testutil.Call(t, testHandler.SetAgentPluginSelection, selection()).Want(http.StatusOK)
+	testutil.Call(t, testHandler.DeleteAgentMarketplace, changes["disconnect"].request()).Want(http.StatusOK)
+}
+
 func TestAgentMarketplaceReportRejectsStaleAndUnsafeData(t *testing.T) {
 	runtimeID := marketplaceTestRuntime(t, testUserID)
 	sourceID := dbfx.Insert(t, "agent_marketplace", testutil.Cols{
