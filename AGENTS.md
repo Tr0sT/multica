@@ -94,6 +94,7 @@ Task writes and runtime-side paths lock the same `agent`, `agent_runtime`, `work
 ## Fork-specific integration invariants
 
 - Preserve Mattermost/TeamBridge channel handling and CLI contract (including encrypted token backup, stable allowlisted account IDs, history/attachments, and denied replies) when accepting upstream UI or database refactors.
+- Admin chat inspection must remain read-only for other members and preserve the `creator` URL/list filter through chat navigation. Keep the channel and owner attribution in conversation headers.
 - Independently published migration prefix collisions belong in `server/migrations/fork-prefix-allowlist.json` with exact full identities, not broad numeric exceptions.
 
 
