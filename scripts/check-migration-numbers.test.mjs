@@ -124,3 +124,13 @@ test("the CLI catches a collision the branch's own base never had", (t) => {
 
   assert.equal(run("--base", "missing-ref").status, 2);
 });
+
+test("reviewed full-name collision groups do not allow a third migration", () => {
+  const allowlist = [{ prefix: 757, versions: ["757_a", "757_b"], reason: "independent published SQL" }];
+  const refs = { mergeBase: ["757_a"], base: ["757_a"], head: ["757_a", "757_b"] };
+  assert.deepEqual(findMigrationCollisions({ ...refs, allowlist }).collisions, []);
+  assert.equal(findMigrationCollisions({ ...refs, allowlist, base: ["757_a", "757_c"] }).collisions.length, 1);
+  assert.equal(findMigrationCollisions({ ...refs, allowlist, head: ["757_a", "757_c"] }).collisions.length, 1);
+  assert.throws(() => findMigrationCollisions({ ...refs, allowlist: [{ prefix: 757, versions: ["757_a", "757_a"], reason: "bad" }] }));
+  assert.throws(() => findMigrationCollisions({ ...refs, allowlist: [{ prefix: 757, versions: ["757_a", "757_b"], reason: "" }] }));
+});

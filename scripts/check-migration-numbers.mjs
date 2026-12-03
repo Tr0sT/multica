@@ -34,7 +34,21 @@ export function migrationNumber(stem) {
 
 // Each argument is the list of migration stems (file names without
 // `.up.sql`) present at that commit.
-export function findMigrationCollisions({ base, head, mergeBase }) {
+export function findMigrationCollisions({ base, head, mergeBase, allowlist = [] }) {
+  // Published fork migrations can share a number only as an exact reviewed
+  // group, with the same full identities as the Go migration lint.
+  if (!Array.isArray(allowlist)) throw new Error("Invalid fork migration allowlist");
+  const reviewed = new Map();
+  for (const { prefix, versions, reason } of allowlist) {
+    if (!Number.isSafeInteger(prefix) || prefix < FIRST_UNIQUE_MIGRATION_NUMBER ||
+        !Array.isArray(versions) || versions.length < 2 ||
+        new Set(versions).size !== versions.length ||
+        versions.some((stem) => typeof stem !== "string" || migrationNumber(stem) !== prefix) ||
+        typeof reason !== "string" || !reason.trim() || reviewed.has(prefix)) {
+      throw new Error("Invalid fork migration collision group");
+    }
+    reviewed.set(prefix, [...versions].sort());
+  }
   const headStems = new Set(head);
   const mergeBaseStems = new Set(mergeBase);
   const added = [...headStems].filter((stem) => !mergeBaseStems.has(stem)).sort();
@@ -55,6 +69,9 @@ export function findMigrationCollisions({ base, head, mergeBase }) {
     if (number === null || number < FIRST_UNIQUE_MIGRATION_NUMBER) continue;
     const others = stemsByNumber.get(number).filter((other) => other !== stem);
     if (others.length === 0) continue;
+    const group = reviewed.get(number);
+    const actual = [...stemsByNumber.get(number)].sort();
+    if (group && group.length === actual.length && group.every((name, i) => name === actual[i])) continue;
     collisions.push({
       stem,
       number,
@@ -76,7 +93,12 @@ export function checkRefs({ base, head, cwd }) {
       .filter((path) => path.endsWith(".up.sql"))
       .map((path) => path.slice(MIGRATIONS_DIR.length + 1, -".up.sql".length));
   const mergeBase = git("merge-base", base, head).trim();
-  return findMigrationCollisions({ base: stemsAt(base), head: stemsAt(head), mergeBase: stemsAt(mergeBase) });
+  // Read only data from the PR tree, never execute a PR's code in the main
+  // branch's privileged open-PR sweep. Missing allowlist means no exceptions.
+  const path = MIGRATIONS_DIR + "/fork-prefix-allowlist.json";
+  const hasAllowlist = git("ls-tree", "--name-only", head, "--", path).trim() === path;
+  const allowlist = hasAllowlist ? JSON.parse(git("show", head + ":" + path)) : [];
+  return findMigrationCollisions({ base: stemsAt(base), head: stemsAt(head), mergeBase: stemsAt(mergeBase), allowlist });
 }
 
 // Leaves out the suggested number on purpose: it moves with every migration

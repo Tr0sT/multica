@@ -1,0 +1,18 @@
+[
+  {
+    "prefix": 665,
+    "versions": [
+      "665_runtime_rate_limit",
+      "665_weixin_state"
+    ],
+    "reason": "Independently published upstream runtime-rate-limit snapshot table and upstream Weixin login/account-state tables share a numeric prefix but define distinct relations without cross-dependencies. Preserve both complete schema_migrations identities and original SQL; isolated PostgreSQL fresh, Weixin-first, rate-limits-first, repeat, rollback/reapply coverage: TestForkRuntimeRateLimitAndWeixinPrefixCollisionUpgrade."
+  },
+  {
+    "prefix": 757,
+    "versions": [
+      "757_agent_tool_details_visibility",
+      "757_verification_code_hash_and_lockout"
+    ],
+    "reason": "Previously published agent visibility column and verification code hash/lockout migrations affect separate tables; preserve both complete identities. Upstream renumbered identical visibility DDL to 761; do not replay it on fork installations. PostgreSQL coverage: TestForkToolDetailsAndVerificationPrefixCollisionUpgrade."
+  }
+]
