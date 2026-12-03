@@ -23,10 +23,11 @@ const (
 	EventIssueReactionRemoved = "issue_reaction:removed"
 
 	// Agent events
-	EventAgentStatus   = "agent:status"
-	EventAgentCreated  = "agent:created"
-	EventAgentArchived = "agent:archived"
-	EventAgentRestored = "agent:restored"
+	EventAgentStatus         = "agent:status"
+	EventAgentCreated        = "agent:created"
+	EventAgentArchived       = "agent:archived"
+	EventAgentRestored       = "agent:restored"
+	EventAgentPluginsChanged = "agent_plugins:changed"
 
 	// Task events (server <-> daemon).
 	// Events describe task lifecycle or recorded usage changes. Front-end

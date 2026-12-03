@@ -95,8 +95,17 @@ Task writes and runtime-side paths lock the same `agent`, `agent_runtime`, `work
 
 - Preserve Mattermost/TeamBridge channel handling and CLI contract (including encrypted token backup, stable allowlisted account IDs, history/attachments, and denied replies) when accepting upstream UI or database refactors.
 - Admin chat inspection must remain read-only for other members and preserve the `creator` URL/list filter through chat navigation. Keep the channel and owner attribution in conversation headers.
+- Preserve both plugin-snapshot and issue-unread cleanup when updating issue deletion SQL; regenerate sqlc outputs after changing the queries.
 - Independently published migration prefix collisions belong in `server/migrations/fork-prefix-allowlist.json` with exact full identities, not broad numeric exceptions.
 
+## Agent Marketplace Plugins
+
+- Agent marketplace packages are native Codex plugins, separate from the Multica Plugin V1 platform. See [docs/agent-marketplaces.md](docs/agent-marketplaces.md).
+- Keep marketplace catalog management and per-agent plugin selection reachable from the agent's Advanced settings, including its unsaved-selection guard.
+- Read Git sources through an online runtime owned by the requesting member. Preserve workspace boundaries and keep its Git credentials on that machine.
+- Pin package versions per issue/chat and agent when work starts. Refreshing a catalog or changing agent selections applies to new conversations.
+- Prepare selected packages only inside the task's Codex home. Never run package installation through the shared user plugin-cache link or mutate the user's plugin configuration.
+- Gate managed plugin dispatch on the daemon capability; an older daemon must not silently run without the selected packages.
 
 ## Backend UUID Rules
 
