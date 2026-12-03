@@ -3,8 +3,9 @@
 import { StrictMode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useAppearanceStore } from "@multica/core/appearance";
+import { useCommandBarContextStore } from "@multica/core/command-bar";
 import type { Agent } from "@multica/core/types";
 import { I18nProvider } from "@multica/core/i18n/react";
 import enCommon from "../locales/en/common.json";
@@ -599,6 +600,22 @@ it("hides the composer while an administrator inspects another member's chat", (
   renderPage("creator=all&session=foreign");
   expect(screen.getByText(enChat.owner_filter.read_only)).toBeInTheDocument();
   expect(screen.queryByText("chat-input")).not.toBeInTheDocument();
+});
+
+it("registers command bar actions for the member's own chat only", () => {
+  const chatContexts = () =>
+    useCommandBarContextStore.getState().entries.filter((entry) => entry.context.kind === "chat");
+
+  mockCurrentSession.current = { id: "session-1", agent_id: "agent-1" };
+  renderPage("session=session-1");
+  expect(chatContexts()).toHaveLength(1);
+  cleanup();
+  expect(chatContexts()).toHaveLength(0);
+
+  inspection.admin = true;
+  inspection.readOnly = true;
+  renderPage("creator=all&session=foreign");
+  expect(chatContexts()).toHaveLength(0);
 });
 
 describe("ChatPage archive and session transitions", () => {

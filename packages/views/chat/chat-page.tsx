@@ -259,7 +259,8 @@ export function ChatPage() {
   useEffect(() => {
     commandBarHandlersRef.current = { handleArchive, changeProjectContext };
   });
-  const commandBarSession = c.currentSession ?? null;
+  // A chat an administrator only inspects offers none of its owner's actions.
+  const commandBarSession = c.isReadOnly ? null : (c.currentSession ?? null);
   useRegisterCommandBarContext(
     useMemo(
       () =>
