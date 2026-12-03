@@ -623,6 +623,29 @@ func TestBuildChatPromptNoNarrationOnEveryChannel(t *testing.T) {
 	}
 }
 
+func TestMattermostPromptConnectsGitHistoryToTasks(t *testing.T) {
+	for _, channelType := range []string{execenv.ChannelTypeMattermost, execenv.ChannelTypeSlack, ""} {
+		for _, chatType := range []string{execenv.ChatTypeP2P, execenv.ChatTypeGroup} {
+			out := buildChatPrompt(Task{ChatChannelType: channelType, ChatType: chatType, ChatMessage: "Review recent changes."})
+			for _, rule := range []string{
+				"branch names and commit messages",
+				"full project key",
+				"issue-tracker tools",
+				"diffs",
+				"does not prove completion",
+				"tracker is unavailable",
+				"multica attachment download <download_ref>",
+				"multica attachment download '<download_url>'",
+				"do not fetch or analyze every file in history",
+			} {
+				if strings.Contains(out, rule) != (channelType == execenv.ChannelTypeMattermost) {
+					t.Fatalf("channel=%q audience=%q: Git task guidance %q missing or leaked to another surface", channelType, chatType, rule)
+				}
+			}
+		}
+	}
+}
+
 // TestBuildChatPromptTwoLayerChannelPolicy pins the two INDEPENDENT axes of the
 // chat channel policy (MUL-4899). Collapsing them into one condition is exactly
 // the bug this matrix exists to catch:
@@ -664,6 +687,20 @@ func TestBuildChatPromptTwoLayerChannelPolicy(t *testing.T) {
 		wantHistory   bool
 		wantPhrases   []string
 	}{
+		{
+			name:          "mattermost with storage: upload and history",
+			channelType:   execenv.ChannelTypeMattermost,
+			deliversFiles: true,
+			wantUpload:    true,
+			wantHistory:   true,
+			wantPhrases:   []string{"sends it into the Mattermost conversation as a separate message"},
+		},
+		{
+			name:        "mattermost without storage: text only",
+			channelType: execenv.ChannelTypeMattermost,
+			wantHistory: true,
+			wantPhrases: []string{"delivered to Mattermost as text"},
+		},
 		{
 			name:        "direct chat: upload, no history",
 			channelType: "",

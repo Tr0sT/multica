@@ -55,6 +55,8 @@ independently published `665` identities, with their PostgreSQL-backed
 upgrade and rollback regression below.
 
 Collision coverage:
+- `server/cmd/migrate/fork_prefix_upgrade_test.go`: prefixes 585-587, six SQL
+  files, real runner, isolated PostgreSQL schemas.
 
 - `server/cmd/migrate/fork_prefix_runtime_rate_limit_upgrade_test.go`: exact prefix 665,
   `665_runtime_rate_limit` (a standalone runtime snapshot table) and

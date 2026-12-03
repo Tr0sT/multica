@@ -57,6 +57,9 @@ const larkListingRef = vi.hoisted(() => ({
 const slackListingRef = vi.hoisted(() => ({
   current: { installations: [] as unknown[], configured: false },
 }));
+const mattermostListingRef = vi.hoisted(() => ({
+  current: { installations: [] as unknown[], configured: false },
+}));
 const telegramListingRef = vi.hoisted(() => ({
   current: { installations: [] as unknown[], configured: false },
 }));
@@ -73,6 +76,12 @@ vi.mock("@multica/core/slack", () => ({
   slackInstallationsOptions: () => ({
     queryKey: ["slack", "installations"],
     queryFn: () => Promise.resolve(slackListingRef.current),
+  }),
+}));
+vi.mock("@multica/core/mattermost", () => ({
+  mattermostInstallationsOptions: () => ({
+    queryKey: ["mattermost", "installations"],
+    queryFn: () => Promise.resolve(mattermostListingRef.current),
   }),
 }));
 vi.mock("@multica/core/telegram", () => ({
@@ -181,6 +190,7 @@ beforeEach(() => {
   larkListingRef.current = { installations: [], configured: false };
   slackListingRef.current = { installations: [], configured: false };
   telegramListingRef.current = { installations: [], configured: false };
+  mattermostListingRef.current = { installations: [], configured: false };
 });
 
 describe("AgentAdvancedSettings MCP section visibility", () => {
@@ -221,6 +231,7 @@ describe("AgentAdvancedSettings Integrations section visibility", () => {
     // Slack-only deployment was hiding the section (and its bind entry).
     ["Slack", slackListingRef],
     ["Telegram", telegramListingRef],
+    ["Mattermost", mattermostListingRef],
   ])("keeps channels out of settings when %s is configured", async (_name, ref) => {
     ref.current = { installations: [], configured: true };
     renderDialog([makeRuntime("claude")]);

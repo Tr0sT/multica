@@ -93,6 +93,7 @@ Task writes and runtime-side paths lock the same `agent`, `agent_runtime`, `work
 - Known, unfixed: runtime delete and teardown (`TeardownRuntime`, the runtime delete handlers, the runtime GC sweeper) take `LockAgentRuntime`, then the agents via `ListUserAgentsByRuntimeForUpdate` — the reverse of enqueue order. It can only deadlock with an enqueue while that runtime is being deleted.
 ## Fork-specific integration invariants
 
+- Preserve Mattermost/TeamBridge channel handling and CLI contract (including encrypted token backup, stable allowlisted account IDs, history/attachments, and denied replies) when accepting upstream UI or database refactors.
 - Independently published migration prefix collisions belong in `server/migrations/fork-prefix-allowlist.json` with exact full identities, not broad numeric exceptions.
 
 

@@ -281,6 +281,12 @@ import type {
   ListTelegramInstallationsResponse,
   RegisterTelegramRequest,
   RedeemTelegramBindingTokenResponse,
+  MattermostInstallation,
+  ListMattermostInstallationsResponse,
+  RegisterMattermostRequest,
+  UpdateMattermostInstallationRequest,
+  RedeemMattermostBindingTokenResponse,
+  MattermostBindingPreview,
   Squad,
   SquadMember,
   SquadMemberStatusListResponse,
@@ -514,6 +520,14 @@ import {
   EMPTY_TELEGRAM_INSTALLATION,
   EMPTY_LIST_TELEGRAM_INSTALLATIONS_RESPONSE,
   EMPTY_REDEEM_TELEGRAM_BINDING_TOKEN_RESPONSE,
+  MattermostInstallationSchema,
+  ListMattermostInstallationsResponseSchema,
+  RedeemMattermostBindingTokenResponseSchema,
+  EMPTY_MATTERMOST_INSTALLATION,
+  EMPTY_LIST_MATTERMOST_INSTALLATIONS_RESPONSE,
+  EMPTY_REDEEM_MATTERMOST_BINDING_TOKEN_RESPONSE,
+  MattermostBindingPreviewSchema,
+  EMPTY_MATTERMOST_BINDING_PREVIEW,
   EMPTY_BILLING_BALANCE,
   EMPTY_BILLING_TRANSACTIONS_PAGE,
   EMPTY_BILLING_BATCHES_PAGE,
@@ -4524,7 +4538,7 @@ export class ApiClient {
   // File Upload & Attachments
   async uploadFile(
     file: File,
-    opts?: { issueId?: string; commentId?: string; chatSessionId?: string },
+    opts?: { issueId?: string; commentId?: string; chatSessionId?: string; workspaceId?: string },
     // Optional abort signal so a module-level upload coordinator (MUL-5181)
     // can cancel an in-flight upload on logout. When aborted, `fetch` rejects
     // with an AbortError, which the coordinator distinguishes from a real
@@ -4542,9 +4556,14 @@ export class ApiClient {
     this.logger.info("→ POST /api/upload-file", { rid });
 
     const credentialUsed = this.getToken();
+    const headers = this.authHeaders();
+    if (opts?.workspaceId) {
+      delete headers["X-Workspace-Slug"];
+      headers["X-Workspace-ID"] = opts.workspaceId;
+    }
     const res = await fetch(`${this.baseUrl}/api/upload-file`, {
       method: "POST",
-      headers: this.authHeaders(),
+      headers,
       body: formData,
       credentials: "include",
       signal,
@@ -6713,6 +6732,84 @@ export class ApiClient {
       RedeemTelegramBindingTokenResponseSchema,
       EMPTY_REDEEM_TELEGRAM_BINDING_TOKEN_RESPONSE,
       { endpoint: "POST /api/telegram/binding/redeem" },
+    );
+  }
+
+  async listMattermostInstallations(
+    workspaceId: string,
+  ): Promise<ListMattermostInstallationsResponse> {
+    const raw = await this.fetch<unknown>(`/api/workspaces/${workspaceId}/mattermost/installations`);
+    return parseWithFallback(
+      raw,
+      ListMattermostInstallationsResponseSchema,
+      EMPTY_LIST_MATTERMOST_INSTALLATIONS_RESPONSE,
+      { endpoint: "GET /api/workspaces/:id/mattermost/installations" },
+    );
+  }
+
+  async registerMattermostBot(
+    workspaceId: string,
+    agentId: string,
+    body: RegisterMattermostRequest,
+  ): Promise<MattermostInstallation> {
+    const search = new URLSearchParams({ agent_id: agentId });
+    const raw = await this.fetch<unknown>(
+      `/api/workspaces/${workspaceId}/mattermost/install?${search.toString()}`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    );
+    return parseWithFallback(raw, MattermostInstallationSchema, EMPTY_MATTERMOST_INSTALLATION, {
+      endpoint: "POST /api/workspaces/:id/mattermost/install",
+    });
+  }
+
+  async deleteMattermostInstallation(workspaceId: string, installationId: string): Promise<void> {
+    await this.fetch(`/api/workspaces/${workspaceId}/mattermost/installations/${installationId}`, {
+      method: "DELETE",
+    });
+  }
+
+  async updateMattermostInstallation(
+    workspaceId: string,
+    installationId: string,
+    settings: UpdateMattermostInstallationRequest,
+  ): Promise<MattermostInstallation> {
+    const raw = await this.fetch<unknown>(
+      `/api/workspaces/${workspaceId}/mattermost/installations/${installationId}`,
+      { method: "PATCH", body: JSON.stringify(settings) },
+    );
+    return parseWithFallback(raw, MattermostInstallationSchema, EMPTY_MATTERMOST_INSTALLATION, {
+      endpoint: "PATCH /api/workspaces/:id/mattermost/installations/:installationId",
+    });
+  }
+
+  async redeemMattermostBindingToken(
+    token: string,
+  ): Promise<RedeemMattermostBindingTokenResponse> {
+    const raw = await this.fetch<unknown>(`/api/mattermost/binding/redeem`, {
+      method: "POST",
+      body: JSON.stringify({ token, confirmed: true }),
+    });
+    return parseWithFallback(
+      raw,
+      RedeemMattermostBindingTokenResponseSchema,
+      EMPTY_REDEEM_MATTERMOST_BINDING_TOKEN_RESPONSE,
+      { endpoint: "POST /api/mattermost/binding/redeem" },
+    );
+  }
+
+  async previewMattermostBindingToken(token: string): Promise<MattermostBindingPreview> {
+    const raw = await this.fetch<unknown>("/api/mattermost/binding/preview", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+    return parseWithFallback(
+      raw,
+      MattermostBindingPreviewSchema,
+      EMPTY_MATTERMOST_BINDING_PREVIEW,
+      { endpoint: "POST /api/mattermost/binding/preview" },
     );
   }
 }

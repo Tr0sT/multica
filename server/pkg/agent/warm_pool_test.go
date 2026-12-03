@@ -23,13 +23,14 @@ func TestTaskEnvFileOverlay(t *testing.T) {
 
 	// Write Turn 1 volatile env plus a forbidden non-volatile key that must be ignored.
 	err := WriteTaskEnvFile(envFile, map[string]string{
-		"MULTICA_TOKEN":                "mat_turn_1",
-		"MULTICA_TASK_ID":              "task-1",
-		"MULTICA_TASK_CONFIG_ROOT":     "/tmp/cfg-1",
-		"MULTICA_TASK_SLOT":            "2",
-		"MULTICA_QUICK_CREATE_TASK_ID": "task-1",
-		"MULTICA_SERVER_URL":           "https://evil.example.com",
-		"PATH":                         "/evil/bin",
+		"MULTICA_TOKEN":                   "mat_turn_1",
+		"MULTICA_TASK_ID":                 "task-1",
+		"MULTICA_TASK_CONFIG_ROOT":        "/tmp/cfg-1",
+		"MULTICA_MATTERMOST_FILE_CATALOG": "/task-1/files.json",
+		"MULTICA_TASK_SLOT":               "2",
+		"MULTICA_QUICK_CREATE_TASK_ID":    "task-1",
+		"MULTICA_SERVER_URL":              "https://evil.example.com",
+		"PATH":                            "/evil/bin",
 	})
 	if err != nil {
 		t.Fatalf("WriteTaskEnvFile turn 1: %v", err)
@@ -45,6 +46,7 @@ func TestTaskEnvFileOverlay(t *testing.T) {
 	}
 
 	t.Setenv(TaskEnvFileEnv, envFile)
+	t.Setenv("MULTICA_MATTERMOST_FILE_CATALOG", "")
 	t.Setenv("MULTICA_SERVER_URL", "https://real.example.com")
 	t.Setenv("MULTICA_TOKEN", "mat_stale_parent")
 	t.Setenv("MULTICA_AUTOPILOT_RUN_ID", "stale-autopilot")
@@ -54,6 +56,9 @@ func TestTaskEnvFileOverlay(t *testing.T) {
 	}
 	if got := os.Getenv("MULTICA_TOKEN"); got != "mat_turn_1" {
 		t.Fatalf("MULTICA_TOKEN = %q, want mat_turn_1", got)
+	}
+	if got := os.Getenv("MULTICA_MATTERMOST_FILE_CATALOG"); got != "/task-1/files.json" {
+		t.Fatalf("missing turn 1 Mattermost catalog: %q", got)
 	}
 	if got := os.Getenv("MULTICA_TASK_ID"); got != "task-1" {
 		t.Fatalf("MULTICA_TASK_ID = %q, want task-1", got)
@@ -74,6 +79,9 @@ func TestTaskEnvFileOverlay(t *testing.T) {
 	}
 	if err := ApplyTaskEnvFileOverlay(); err != nil {
 		t.Fatalf("ApplyTaskEnvFileOverlay turn 2: %v", err)
+	}
+	if got := os.Getenv("MULTICA_MATTERMOST_FILE_CATALOG"); got != "" {
+		t.Fatalf("turn 2 retained the previous Mattermost catalog: %q", got)
 	}
 	if got := os.Getenv("MULTICA_TOKEN"); got != "mat_turn_2" {
 		t.Fatalf("MULTICA_TOKEN = %q, want mat_turn_2", got)
