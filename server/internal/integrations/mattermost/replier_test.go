@@ -218,6 +218,7 @@ func TestReplierOutcomes(t *testing.T) {
 		{name: "fresh pending", result: engine.Result{Outcome: engine.OutcomeFreshPending}, msg: dmInbound(), want: msgFreshPending},
 		{name: "chat started", result: engine.Result{Outcome: engine.OutcomeChatStarted}, msg: dmInbound(), want: msgChatStarted},
 		{name: "issue usage", result: engine.Result{Outcome: engine.OutcomeIssueUsage}, msg: dmInbound(), want: msgIssueUsage},
+		{name: "help", result: engine.Result{Outcome: engine.OutcomeHelp}, msg: dmInbound(), wantAny: []string{"`/help`", "`/new [message]`", "`/clear [message]`", "`/issue <title>`", msgHelpMention}},
 		{
 			name: "issue created",
 			result: engine.Result{

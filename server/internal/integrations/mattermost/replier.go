@@ -27,6 +27,7 @@ import (
 //   - AgentOffline / AgentArchived: a status notice.
 //   - FreshPending / ChatStarted / IssueUsage: command confirmation or
 //     corrective guidance.
+//   - Help: the command list.
 //   - Ingested with an /issue result: creation or duplicate confirmation.
 //   - Dropped addressed /issue commands: an authorization/status refusal.
 
@@ -36,7 +37,12 @@ const (
 	msgIssueUsage     = "Mention me before /issue, even in a direct message, then add a title on the same line. Put the optional description on following lines."
 	msgIssueNotMember = "You're not a member of this Multica workspace, so I can't file an issue for you. Ask a workspace admin to invite you, then send the command again."
 	msgIssueDisabled  = "This Mattermost bot isn't connected to Multica (or was disconnected). Ask a workspace admin to reconnect it."
+	// Mattermost runs a leading "/" as its own slash command, so a command
+	// only reaches the bot after a mention, in direct messages too.
+	msgHelpMention = "Mention me before the command, even in a direct message."
 )
+
+var msgHelp = strings.Replace(engine.HelpTextEnglish, "In groups or channels, mention the bot before the command.", msgHelpMention, 1)
 
 // bindingMinter is the binding-token surface the replier needs.
 // *BindingTokenService satisfies it.
@@ -125,6 +131,10 @@ func (r *OutboundReplier) Reply(ctx context.Context, inst engine.ResolvedInstall
 	case engine.OutcomeChatStarted:
 		if err := r.post(ctx, inst, msg, msgChatStarted, ""); err != nil {
 			r.warn(ctx, "new-chat confirmation failed", inst, err)
+		}
+	case engine.OutcomeHelp:
+		if err := r.post(ctx, inst, msg, msgHelp, ""); err != nil {
+			r.warn(ctx, "help reply failed", inst, err)
 		}
 	case engine.OutcomeIssueUsage:
 		if err := r.post(ctx, inst, msg, msgIssueUsage, ""); err != nil {
