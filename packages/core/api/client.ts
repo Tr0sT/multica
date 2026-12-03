@@ -3345,14 +3345,14 @@ export class ApiClient {
   }
 
   async getAgentMarketplaceCatalog(wsId: string): Promise<AgentMarketplaceCatalog> {
-    const raw = await this.fetch<unknown>("/api/agent-marketplaces", { headers: { "X-Workspace-ID": wsId } });
+    const raw = await this.fetch<unknown>("/api/agent-marketplaces", { headers: workspaceHeader({ workspaceId: wsId }) });
     return parseWithFallback<AgentMarketplaceCatalog>(raw, AgentMarketplaceCatalogSchema,
       { marketplaces: [], plugins: [], valid: false }, { endpoint: "GET /api/agent-marketplaces" });
   }
 
   async connectAgentMarketplace(wsId: string, request: ConnectAgentMarketplaceRequest): Promise<AgentMarketplace | null> {
     const raw = await this.fetch<unknown>("/api/agent-marketplaces", {
-      method: "POST", headers: { "X-Workspace-ID": wsId },
+      method: "POST", headers: workspaceHeader({ workspaceId: wsId }),
       body: JSON.stringify({ url: request.url, ref: request.ref, runtime_id: request.runtimeId }),
     });
     return parseWithFallback<AgentMarketplace | null>(raw, AgentMarketplaceSchema, null,
@@ -3361,7 +3361,7 @@ export class ApiClient {
 
   async refreshAgentMarketplace(wsId: string, id: string, runtimeId: string): Promise<AgentMarketplace | null> {
     const raw = await this.fetch<unknown>("/api/agent-marketplaces/" + id + "/refresh", {
-      method: "POST", headers: { "X-Workspace-ID": wsId },
+      method: "POST", headers: workspaceHeader({ workspaceId: wsId }),
       body: JSON.stringify({ runtime_id: runtimeId }),
     });
     return parseWithFallback<AgentMarketplace | null>(raw, AgentMarketplaceSchema, null,
@@ -3369,18 +3369,18 @@ export class ApiClient {
   }
 
   async disconnectAgentMarketplace(wsId: string, id: string): Promise<void> {
-    await this.fetch("/api/agent-marketplaces/" + id, { method: "DELETE", headers: { "X-Workspace-ID": wsId } });
+    await this.fetch("/api/agent-marketplaces/" + id, { method: "DELETE", headers: workspaceHeader({ workspaceId: wsId }) });
   }
 
   async getAgentPluginSelection(wsId: string, agentId: string): Promise<AgentPluginSettings> {
-    const raw = await this.fetch<unknown>("/api/agents/" + agentId + "/marketplace-plugins", { headers: { "X-Workspace-ID": wsId } });
+    const raw = await this.fetch<unknown>("/api/agents/" + agentId + "/marketplace-plugins", { headers: workspaceHeader({ workspaceId: wsId }) });
     return parseWithFallback<AgentPluginSettings>(raw, AgentPluginSettingsSchema,
       { configured: false, plugins: [], valid: false }, { endpoint: "GET /api/agents/:id/marketplace-plugins" });
   }
 
   async setAgentPluginSelection(wsId: string, agentId: string, plugins: AgentPluginSelection[]): Promise<AgentPluginSettings> {
     const raw = await this.fetch<unknown>("/api/agents/" + agentId + "/marketplace-plugins", {
-      method: "PUT", headers: { "X-Workspace-ID": wsId },
+      method: "PUT", headers: workspaceHeader({ workspaceId: wsId }),
       body: JSON.stringify({ plugins: plugins.map((plugin) => ({
         marketplace_id: plugin.marketplaceId, plugin_name: plugin.pluginName,
       })) }),

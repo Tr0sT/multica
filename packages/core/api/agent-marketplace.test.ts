@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setCurrentWorkspace } from "../platform/workspace-storage";
 import { ApiClient } from "./client";
 
 function response(value: unknown) {
@@ -24,6 +25,31 @@ describe("agent marketplace API boundary", () => {
     expect(result.marketplaces[0]).toMatchObject({ displayName: "studio", status: "future_status", sourceUrl: "" });
     expect(result.plugins[0]).toMatchObject({ marketplaceId: "source", displayName: "sample", skills: [] });
     expect(vi.mocked(fetch).mock.calls[0]?.[1]?.headers).toMatchObject({ "X-Workspace-ID": "workspace" });
+  });
+
+  it("pins every call to its workspace when the current route has changed", async () => {
+    setCurrentWorkspace("another-workspace", "another-id");
+    try {
+      const client = new ApiClient("https://example.test");
+      const calls: Array<() => Promise<unknown>> = [
+        () => client.getAgentMarketplaceCatalog("workspace"),
+        () => client.connectAgentMarketplace("workspace", { url: "https://example.test/plugins.git", ref: "", runtimeId: "runtime" }),
+        () => client.refreshAgentMarketplace("workspace", "source", "runtime"),
+        () => client.disconnectAgentMarketplace("workspace", "source"),
+        () => client.getAgentPluginSelection("workspace", "agent"),
+        () => client.setAgentPluginSelection("workspace", "agent", []),
+      ];
+      for (const call of calls) {
+        response({});
+        await call();
+        const headers = vi.mocked(fetch).mock.calls[0]?.[1]?.headers;
+        expect(headers).toMatchObject({ "X-Workspace-ID": "workspace" });
+        // The server resolves a slug before the id, so the ambient one must not be sent.
+        expect((headers as Record<string, string>)["X-Workspace-Slug"] || "").toBe("");
+      }
+    } finally {
+      setCurrentWorkspace(null, null);
+    }
   });
 
   it.each([null, {}, { marketplaces: {}, plugins: [] }, { marketplaces: [], plugins: [{ name: "missing-id" }] }])(
