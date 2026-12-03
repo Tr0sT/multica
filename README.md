@@ -133,7 +133,7 @@ How it compares: [Linear and Jira](https://multica.ai/docs/compare/linear-jira) 
 
 *Your machines, your Git host, your rules — with an audit trail that includes the robots.*
 
-- **[Self-host everything](SELF_HOSTING.md) →** Docker Compose or Helm, on your own infrastructure.
+- **[Self-host everything](SELF_HOSTING.md) →** Docker Compose, Helm, or [native NixOS services](nix/README.md), on your own infrastructure.
 - **[Your Git host](https://multica.ai/docs/vcs-integration) →** GitHub, GitLab, Gitea, or Forgejo — self-hosted included.
 - **[Workspaces](https://multica.ai/docs/workspaces) →** Separate agents, issues, and settings per team.
 - **[Roles](https://multica.ai/docs/members-roles) and [access scopes](https://multica.ai/docs/agents#permissions-and-access) →** Give guests access to selected projects, manage workspace roles, and choose who can run each agent.
