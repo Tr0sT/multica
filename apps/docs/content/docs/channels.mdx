@@ -33,7 +33,7 @@ WeCom handles text messages today. Voice, image, and file messages get a short r
 
 Telegram passes photos, files, video, and audio to the agent as attachments, and sends files the agent produces back into the chat, when the server has object storage configured; without it, media gets the same short unsupported reply as before. Stickers and other non-file messages get that reply and are not passed to the agent.
 
-Mattermost handles text messages today. A post that carries text plus an attachment is treated as text; a post with only files or images gets a short reply explaining that, and is not passed to the agent.
+Mattermost passes attachments to the agent as temporary download links by default; the agent downloads only the files it needs. Files the agent produces are posted back into the thread when the server has object storage configured. With **Attachments sent to agent** set to **Do not send**, attachments are omitted and a post with only files or images gets a short reply explaining that.
 
 Step-by-step guides:
 
