@@ -6,10 +6,25 @@ The `multica` CLI connects your local machine to Multica. It handles authenticat
 
 ### Fork release
 
-Download the CLI archive for your OS and architecture from
+Install or upgrade the CLI from this fork's latest release:
+
+```bash
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/Tr0sT/multica/main/scripts/install.sh | bash
+```
+
+```powershell
+# Windows
+irm https://raw.githubusercontent.com/Tr0sT/multica/main/scripts/install.ps1 | iex
+```
+
+The scripts never use Homebrew. To install by hand, download the CLI archive for
+your OS and architecture from
 [Tr0sT/multica releases](https://github.com/Tr0sT/multica/releases), verify it
-against the release's `checksums.txt`, and install the extracted `multica` binary
-on your `PATH`. The upstream Homebrew tap and install scripts ship the upstream CLI.
+against the release's `checksums.txt`, and put the extracted `multica` binary on
+your `PATH`. The upstream Homebrew tap ships the upstream CLI: uninstall it
+(`brew uninstall multica-ai/tap/multica`) so it does not stay ahead of the
+fork's binary on `PATH`.
 
 ### Build from Source
 

@@ -176,7 +176,7 @@ export function DaemonSettingsTab() {
               size="sm"
               onClick={() =>
                 window.desktopAPI.openExternal(
-                  "https://github.com/multica-ai/multica#cli-installation",
+                  "https://github.com/Tr0sT/multica/blob/main/CLI_AND_DAEMON.md#installation",
                 )
               }
             >
