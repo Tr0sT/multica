@@ -211,9 +211,15 @@ allowlist の正確な判定順序は[ログインとサインアップ](/auth-s
 | Telegram | `MULTICA_TELEGRAM_SECRET_KEY` | base64 エンコードされた 32 バイトの Bot token 暗号化キー |
 | WeChat | `MULTICA_WEIXIN_SECRET_KEY` | WeChat の認証情報と QR 状態を暗号化する Base64 エンコードの 32 バイトキー |
 | Telegram | `MULTICA_TELEGRAM_TOOL_PROGRESS` | ストリーミング返信に表示するツールのステップ。`auto`（既定。DM では詳細、グループでは作業の種類のみ）、`off`、`summary`、`detail`（**ツールの詳細を制限** がオンのエージェントではツールの引数を表示しません） |
+| Mattermost | `MULTICA_MATTERMOST_SECRET_KEY` | base64 エンコードされた 32 バイトのボットアクセストークン暗号化キー |
+| Mattermost | `MULTICA_MATTERMOST_ALLOWED_SERVERS` | 運用担当者が許可した正確な HTTPS ベース URL のカンマ区切りリスト（必須） |
 | セルフホスト Git | `MULTICA_VCS_INTEGRATION_ENABLED` | Forgejo/Gitea/GitLab 連携のスイッチ。compose ではデフォルトで有効 |
 | セルフホスト Git | `MULTICA_VCS_SECRET_KEY` | base64 エンコードされた 32 バイトの暗号化キー（`openssl rand -base64 32`）。未設定の場合、この機能全体が利用できません |
 | キーローテーション | `MULTICA_<NAME>_SECRET_KEY_PREVIOUS` | `MULTICA_<NAME>_SECRET_KEY`（`LARK`、`SLACK`、`DINGTALK`、`WECOM`、`WEIXIN`、`TELEGRAM`、`VCS`）を無停止でローテーションするための旧 32 バイト base64 キー（任意）。サーバーは現在のキーで暗号化し、新旧どちらのキーの暗号文も復号できます |
+| Plugins | `MULTICA_PLUGIN_SECRET_KEY` | 保存済み secret と surface 起動 URL を暗号化する base64 形式の 32 バイト鍵 |
+| Plugins | `MULTICA_PLUGIN_SURFACE_ORIGIN` | バックエンドへルーティングする Cookie なしの専用 origin。app/API origin と分離し、`Host` を保持すること |
+| Plugins | `MULTICA_PLUGIN_API_URL` | バージョンを含む Plugin Public API の完全な Base URL（例: `https://plugin-api.example.com/v1`）。未設定時は `MULTICA_PUBLIC_URL` + `/v1` |
+| Plugins | `MULTICA_PLUGIN_DIR` | 開発時にローカル plugin bundle を公開するための任意の絶対ディレクトリ |
 | テーマストア | `MULTICA_THEME_REGISTRY_URL` | 公式レジストリの fork など、別のレジストリの `index.json`。[テーマと外観](/themes#セルフホスト)を参照 |
 
 既存の接続を壊さずに連携キーをローテーションするには、新しいキーを `MULTICA_<NAME>_SECRET_KEY`、古いキーを `MULTICA_<NAME>_SECRET_KEY_PREVIOUS` に設定してデプロイし、`server/cmd/rekey_secrets` で既存データを再暗号化（手順は `server/cmd/rekey_secrets/README.md`）した後、検証実行が終了コード 0 になってから `*_PREVIOUS` を削除してください。

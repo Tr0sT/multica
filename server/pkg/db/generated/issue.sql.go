@@ -439,6 +439,10 @@ cleared_pr_automation AS (
 cleared_pr_exclusions AS (
     DELETE FROM issue_pull_request_exclusion WHERE issue_id IN (SELECT target.id FROM target)
 ),
+cleared_agent_plugin_snapshots AS (
+    DELETE FROM agent_plugin_snapshot
+    WHERE workspace_id = $2 AND context_key IN (SELECT 'issue:' || target.id::text FROM target)
+),
 cleared_unread AS (
     DELETE FROM issue_unread WHERE issue_id IN (SELECT target.id FROM target)
 ),

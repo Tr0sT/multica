@@ -3,8 +3,9 @@
 import { StrictMode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useAppearanceStore } from "@multica/core/appearance";
+import { useCommandBarContextStore } from "@multica/core/command-bar";
 import type { Agent } from "@multica/core/types";
 import { I18nProvider } from "@multica/core/i18n/react";
 import enCommon from "../locales/en/common.json";
@@ -175,6 +176,7 @@ const storeRef = vi.hoisted(() => ({
 const storeListeners = vi.hoisted(() => new Set<() => void>());
 const availableAgentsRef = vi.hoisted(() => ({ current: [] as Agent[] }));
 const agentsSettledRef = vi.hoisted(() => ({ current: true }));
+const inspection = vi.hoisted(() => ({ admin: false, readOnly: false }));
 const mockStartNewChat = vi.hoisted(() => vi.fn());
 const mockToastError = vi.hoisted(() => vi.fn());
 const mockSetActiveSession = vi.hoisted(() =>
@@ -206,6 +208,9 @@ vi.mock("./components/use-chat-controller", async () => {
     useChatController: () => ({
       wsId: "ws-1",
       user: { id: "user-1" },
+      canInspectMembers: inspection.admin,
+      isReadOnly: inspection.readOnly,
+      members: [{ user_id: "other", name: "Other admin", role: "admin" }],
       agents: availableAgentsRef.current,
       availableAgents: availableAgentsRef.current,
       agentsSettled: agentsSettledRef.current,
@@ -215,7 +220,7 @@ vi.mock("./components/use-chat-controller", async () => {
         () => storeRef.current,
       ).activeSessionId,
       selectedAgentId: null,
-      currentSession: mockCurrentSession.current,
+      currentSession: inspection.readOnly ? { id: "foreign", creator_id: "other" } : mockCurrentSession.current,
       isSessionArchived: false,
       isAgentArchived: false,
       isAgentRuntimeBound: true,
@@ -328,6 +333,8 @@ beforeEach(() => {
   storeListeners.clear();
   availableAgentsRef.current = [agent];
   agentsSettledRef.current = true;
+  inspection.admin = false;
+  inspection.readOnly = false;
   platformWorkspace.slug = "acme";
   layout.width = DESKTOP;
   lastMessageListProps.current = null;
@@ -569,6 +576,46 @@ describe("ChatPage responsive layout", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("chat-input")).toBeInTheDocument();
   });
+});
+
+
+it("offers the member filter only to administrators", () => {
+  const view = renderPage("");
+  expect(screen.queryByRole("combobox", { name: enChat.owner_filter.label })).not.toBeInTheDocument();
+  inspection.admin = true;
+  view.rerender();
+  expect(screen.getByRole("combobox", { name: enChat.owner_filter.label })).toBeInTheDocument();
+});
+
+it("preserves the member filter while changing the selected chat", () => {
+  inspection.admin = true;
+  const { replace } = renderPage("creator=all&session=session-1");
+  act(() => mockSetActiveSession("session-2"));
+  expect(replace).toHaveBeenCalledWith("/acme/chat?creator=all&session=session-2");
+});
+
+it("hides the composer while an administrator inspects another member's chat", () => {
+  inspection.admin = true;
+  inspection.readOnly = true;
+  renderPage("creator=all&session=foreign");
+  expect(screen.getByText(enChat.owner_filter.read_only)).toBeInTheDocument();
+  expect(screen.queryByText("chat-input")).not.toBeInTheDocument();
+});
+
+it("registers command bar actions for the member's own chat only", () => {
+  const chatContexts = () =>
+    useCommandBarContextStore.getState().entries.filter((entry) => entry.context.kind === "chat");
+
+  mockCurrentSession.current = { id: "session-1", agent_id: "agent-1" };
+  renderPage("session=session-1");
+  expect(chatContexts()).toHaveLength(1);
+  cleanup();
+  expect(chatContexts()).toHaveLength(0);
+
+  inspection.admin = true;
+  inspection.readOnly = true;
+  renderPage("creator=all&session=foreign");
+  expect(chatContexts()).toHaveLength(0);
 });
 
 describe("ChatPage archive and session transitions", () => {
