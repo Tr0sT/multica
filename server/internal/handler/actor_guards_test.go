@@ -40,7 +40,7 @@ func TestRequireHumanActor_AllowsHumanRequest(t *testing.T) {
 
 // TestRequireHumanActor_BlocksMachineCredentials walks every machine-
 // credential X-Actor-Source value the auth middlewares stamp today
-// and confirms each is rejected with 403. The two values must stay
+// and confirms each is rejected with 403. The active values must stay
 // in lockstep with auth.go and daemon_auth.go: a new machine
 // credential added there without a corresponding case here would
 // silently grant agents/nodes account-level access.
@@ -53,12 +53,9 @@ func TestRequireHumanActor_BlocksMachineCredentials(t *testing.T) {
 		// An agent process holding its task-scoped token must not be
 		// able to read its owner's billing data.
 		{name: "task_token", actorSource: "task_token"},
-		// mcn_ cloud-node PAT — set in BOTH middleware/auth.go and
-		// middleware/daemon_auth.go's mcn_ branches. A cloud-runtime
-		// EC2 node operating on the owner's behalf is the same kind
-		// of machine credential as mat_ for billing-authorization
-		// purposes.
-		{name: "cloud_pat", actorSource: "cloud_pat"},
+		// The retired cloud credential cannot authenticate, but its old stamp
+		// must not gain access through a human-only handler backstop.
+		{name: "retired_cloud_pat", actorSource: "cloud_pat"},
 	}
 
 	for _, tc := range cases {
@@ -87,8 +84,8 @@ func TestRequireHumanActor_BlocksMachineCredentials(t *testing.T) {
 }
 
 // TestRequireHumanActor_IgnoresUnknownActorSource pins the gate's
-// scope: it is an explicit denylist against the known-bad
-// "task_token" value, NOT an allowlist against "human only / empty".
+// scope: it is an explicit denylist against known machine actor stamps,
+// NOT an allowlist against "human only / empty".
 //
 // Why the denylist shape:
 //
@@ -126,7 +123,7 @@ func TestRequireHumanActor_IgnoresUnknownActorSource(t *testing.T) {
 	mw.ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 — gate should only block exact 'task_token'", w.Code)
+		t.Fatalf("status = %d, want 200 — gate should only block known machine stamps", w.Code)
 	}
 	if !called {
 		t.Fatal("inner handler must run for unknown actor sources")

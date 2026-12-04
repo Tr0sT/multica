@@ -71,7 +71,7 @@ func TestMattermostTokenCLIEncryptedRoundTrip(t *testing.T) {
 	}
 	h := *testHandler
 	h.MattermostInstall = svc
-	api := httptest.NewServer(tokenHandlerRouter(&h, nil))
+	api := httptest.NewServer(tokenHandlerRouter(&h))
 	defer api.Close()
 	pat := tokenHandlerPAT(t, testUserID)
 	for _, status := range []string{"active", "revoked"} {
