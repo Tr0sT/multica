@@ -376,7 +376,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/multica-collab
+          images: ghcr.io/${{ needs.verify.outputs.registry_owner }}/multica-collab
           labels: |
             org.opencontainers.image.title=Multica Collab
             org.opencontainers.image.description=Multica live co-editing service for Workspace Docs
@@ -402,7 +402,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=release-collab-${{ env.PLATFORM_PAIR }}
           cache-to: type=gha,mode=max,scope=release-collab-${{ env.PLATFORM_PAIR }}
-          outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/multica-collab,push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=ghcr.io/${{ needs.verify.outputs.registry_owner }}/multica-collab,push-by-digest=true,name-canonical=true,push=true
 
       - name: Export digest
         run: |
@@ -439,7 +439,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/multica-collab
+          images: ghcr.io/${{ needs.verify.outputs.registry_owner }}/multica-collab
           flavor: |
             latest=false
           tags: |
@@ -459,12 +459,12 @@ jobs:
         run: |
           docker buildx imagetools create \
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf 'ghcr.io/${{ github.repository_owner }}/multica-collab@sha256:%s ' *)
+            $(printf 'ghcr.io/${{ needs.verify.outputs.registry_owner }}/multica-collab@sha256:%s ' *)
 
       - name: Inspect image
         run: |
           docker buildx imagetools inspect \
-            ghcr.io/${{ github.repository_owner }}/multica-collab:${{ steps.meta.outputs.version }}
+            ghcr.io/${{ needs.verify.outputs.registry_owner }}/multica-collab:${{ steps.meta.outputs.version }}
 
   helm-chart:
     # The chart's collab image defaults to the same tag, so it waits for it too.
@@ -581,3 +581,35 @@ jobs:
     uses: ./.github/workflows/promote-release.yml
     with:
       tag: ${{ needs.verify.outputs.tag_name }}
+
+  # GoReleaser publishes with make_latest: false and upstream's promote job
+  # waits for Desktop artifacts, which the fork does not build. Install
+  # scripts, `multica update` and the Desktop bootstrap read the Latest
+  # release, so the fork marks a stable release Latest once its CLI assets
+  # are published, unless a newer version already holds that mark.
+  promote-fork:
+    needs: [verify, release]
+    if: github.repository == 'Tr0sT/multica' && needs.verify.outputs.is_stable == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: promote-stable-release
+      cancel-in-progress: false
+    steps:
+      - name: Mark the release Latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.verify.outputs.tag_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          assets=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
+          grep -qx 'checksums.txt' <<<"$assets" || { echo "::error::$RELEASE_TAG has no checksums.txt"; exit 1; }
+          latest=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          newest=$(printf '%s\n%s\n' "${latest#v}" "${RELEASE_TAG#v}" | sort -V | tail -n1)
+          if [ -n "$latest" ] && [ "$newest" != "${RELEASE_TAG#v}" ]; then
+            echo "Keeping $latest as Latest; $RELEASE_TAG is older."
+            exit 0
+          fi
+          gh release edit "$RELEASE_TAG" --latest

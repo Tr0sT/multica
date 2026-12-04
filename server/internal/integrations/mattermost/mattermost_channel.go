@@ -106,7 +106,7 @@ func (c *mattermostChannel) Connect(ctx context.Context) error {
 
 	dialer := c.dialer
 	if dialer == nil {
-		dialer = &websocket.Dialer{HandshakeTimeout: wsHandshakeTimeout}
+		dialer = newWebsocketDialer()
 	}
 	conn, resp, err := dialer.DialContext(ctx, websocketURL(c.serverURL), nil)
 	if err != nil {
@@ -475,4 +475,11 @@ func newMattermostFactory(deps ChannelDeps) channel.Factory {
 			rootAuthors:     newRootAuthorCache(defaultRootAuthorCacheLimit),
 		}, nil
 	}
+}
+
+// newWebsocketDialer returns the production WebSocket dialer. A zero-valued
+// Dialer has a nil Proxy and ignores HTTP(S)_PROXY, which the REST client
+// honours, so the proxy is set explicitly.
+func newWebsocketDialer() *websocket.Dialer {
+	return &websocket.Dialer{HandshakeTimeout: wsHandshakeTimeout, Proxy: http.ProxyFromEnvironment}
 }

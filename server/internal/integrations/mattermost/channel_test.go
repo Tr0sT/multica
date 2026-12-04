@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -512,5 +513,20 @@ func TestReplyRoot(t *testing.T) {
 	// thread under it rather than landing loose in the channel.
 	if got := replyRoot("", "post1"); got != "post1" {
 		t.Errorf("replyRoot without a thread = %q, want post1", got)
+	}
+}
+
+// The REST client goes through the default transport and honours
+// HTTP(S)_PROXY; the event stream has to reach the server the same way.
+func TestWebsocketDialerUsesTheProxyEnvironment(t *testing.T) {
+	d := newWebsocketDialer()
+	if d.Proxy == nil {
+		t.Fatal("the production WebSocket dialer ignores HTTP(S)_PROXY")
+	}
+	if reflect.ValueOf(d.Proxy).Pointer() != reflect.ValueOf(http.ProxyFromEnvironment).Pointer() {
+		t.Fatal("the production WebSocket dialer does not use http.ProxyFromEnvironment")
+	}
+	if d.HandshakeTimeout != wsHandshakeTimeout {
+		t.Fatalf("handshake timeout = %v, want %v", d.HandshakeTimeout, wsHandshakeTimeout)
 	}
 }
