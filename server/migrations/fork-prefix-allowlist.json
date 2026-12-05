@@ -102,5 +102,21 @@
       "757_verification_code_hash_and_lockout"
     ],
     "reason": "Previously published agent visibility column and verification code hash/lockout migrations affect separate tables; preserve both complete identities. Upstream renumbered identical visibility DDL to 761; do not replay it on fork installations. PostgreSQL coverage: TestForkToolDetailsAndVerificationPrefixCollisionUpgrade."
+  },
+  {
+    "prefix": 764,
+    "versions": [
+      "764_account_deletion",
+      "764_issue_origin_channel_union"
+    ],
+    "reason": "Account tombstone, verification purpose and cleanup table are independent of issue.origin_type CHECK. Preserve both full identities. PostgreSQL coverage: TestForkAccountDeletionAndOriginPrefixCollisionsUpgrade."
+  },
+  {
+    "prefix": 765,
+    "versions": [
+      "765_account_deletion_user_idx",
+      "765_issue_origin_channel_union_validate"
+    ],
+    "reason": "The unique account-deletion user index and the issue CHECK validation operate on separate relations; each depends only on its own 764. Preserve both full identities. PostgreSQL coverage: TestForkAccountDeletionAndOriginPrefixCollisionsUpgrade."
   }
 ]

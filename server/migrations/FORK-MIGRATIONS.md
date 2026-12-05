@@ -103,3 +103,11 @@ When upstream publishes another migration that recreates this constraint:
 3. Extend `server/cmd/migrate/fork_issue_origin_union_test.go`.
 
 `TestLastIssueOriginCheckKeepsMattermostChat` fails until step 2 is done.
+
+Upstream account deletion introduced 764_account_deletion and
+765_account_deletion_user_idx after the fork published its 764/765
+origin repair. The user/verification/account_deletion objects and
+the issue CHECK are independent. Retain all four published identities
+and the existing concurrent-index cleanup hook for the upstream index.
+PostgreSQL regression: TestForkAccountDeletionAndOriginPrefixCollisionsUpgrade
+(fresh, fork-first, upstream-first, replay, independent rollback/reapply).
