@@ -61,6 +61,21 @@ jobs:
           p.write_text(s)
           PY
           git add server/internal/handler/chat.go
+          # Upstream extracted the workspace teardown into a shared helper
+          # taking wsID. Keep the fork's three marketplace cleanup calls in
+          # that helper, for both explicit workspace deletion and account deletion.
+          python3 <<'PY'
+          from pathlib import Path
+          p = Path('server/internal/handler/workspace.go')
+          s = p.read_text()
+          for query in ('DeleteWorkspaceAgentPluginSnapshots', 'DeleteWorkspaceAgentPluginVersions', 'DeleteWorkspaceAgentMarketplaces'):
+              before = 'qtx.' + query + '(ctx, requester.WorkspaceID)'
+              assert s.count(before) == 1
+              s = s.replace(before, 'qtx.' + query + '(ctx, wsID)')
+          assert 'func (h *Handler) deleteWorkspaceDataTimed(ctx context.Context, wsID pgtype.UUID' in s
+          p.write_text(s)
+          PY
+          git add server/internal/handler/workspace.go
           test -z "$(git diff --name-only --diff-filter=U)"
           git diff --cached --exit-code HEAD -- server/go.mod server/go.sum pnpm-lock.yaml flake.lock nix/
           git diff --cached --check
