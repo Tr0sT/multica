@@ -1,0 +1,39 @@
+name: Diagnose December 5 upstream sync
+on:
+  push:
+    branches: [sync-worker/upstream-20261205-dc72cd3d]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    if: github.repository == 'Tr0sT/multica' && github.ref == 'refs/heads/sync-worker/upstream-20261205-dc72cd3d'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 0018895dd6150a94011f86707f5966176a8f09dd
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Review exact three-way merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 0018895dd6150a94011f86707f5966176a8f09dd
+          git fetch --no-tags https://github.com/multica-ai/multica.git dc72cd3d831ce8348d38f0d42db7fe4ab1fef7a5
+          git merge-base HEAD dc72cd3d831ce8348d38f0d42db7fe4ab1fef7a5
+          git rev-list --left-right --count HEAD...dc72cd3d831ce8348d38f0d42db7fe4ab1fef7a5
+          git merge-base --is-ancestor 8c8c0ea09ad6d5b637db2c4588dc37d75d4367af HEAD
+          git config user.name 'Sync worker'
+          git config user.email 'sync-worker@users.noreply.github.com'
+          if ! git -c rerere.enabled=false merge --no-ff --no-commit dc72cd3d831ce8348d38f0d42db7fe4ab1fef7a5; then
+            test "$(git rev-parse MERGE_HEAD)" = dc72cd3d831ce8348d38f0d42db7fe4ab1fef7a5
+          fi
+          echo 'CONFLICTS:'
+          git diff --name-only --diff-filter=U
+          git diff --cc
+          echo 'DEPENDENCIES AND MIGRATIONS:'
+          git diff --cached --stat HEAD -- server/go.mod server/go.sum pnpm-lock.yaml flake.lock nix/
+          git diff --cached --name-status HEAD -- server/migrations/
+          echo 'INSTRUCTIONS:'
+          git ls-files 'AGENTS.md' '*/AGENTS.md'
