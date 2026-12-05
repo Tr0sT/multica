@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -66,9 +65,9 @@ func tokenHandlerPAT(t *testing.T, user string) string {
 	return token
 }
 
-func tokenHandlerRouter(h *Handler, cloud *auth.CloudPATVerifier) http.Handler {
+func tokenHandlerRouter(h *Handler) http.Handler {
 	router := chi.NewRouter()
-	router.Use(middleware.Auth(h.Queries, nil, cloud, nil))
+	router.Use(middleware.Auth(h.Queries, nil, nil))
 	router.Route("/api/workspaces/{id}", func(r chi.Router) {
 		r.Use(middleware.RequireWorkspaceRoleFromURL(h.Queries, "id", "owner", "admin"))
 		r.With(RequireHumanActor).Get("/mattermost/installations/{installationId}/token", h.ExportMattermostToken)
@@ -97,7 +96,7 @@ func TestMattermostTokenRoutesRequireHumanWorkspaceAdmin(t *testing.T) {
 	})
 	// Prove this is a valid machine credential, not merely a malformed token
 	// rejected by every authentication surface.
-	daemonProbe := middleware.DaemonAuth(h.Queries, nil, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	daemonProbe := middleware.DaemonAuth(h.Queries, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if middleware.DaemonIDFromContext(r.Context()) != "synthetic-token-test-daemon" {
 			t.Error("daemon identity was not authenticated")
 		}
@@ -106,11 +105,7 @@ func TestMattermostTokenRoutesRequireHumanWorkspaceAdmin(t *testing.T) {
 	probe := testutil.JSONRequest(http.MethodGet, "/unused", nil)
 	probe.Header.Set("Authorization", "Bearer "+daemonToken)
 	testutil.Call(t, daemonProbe.ServeHTTP, probe).Want(http.StatusOK)
-	fleet := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"valid": true, "owner_id": testUserID})
-	}))
-	t.Cleanup(fleet.Close)
-	router := tokenHandlerRouter(h, auth.NewCloudPATVerifier(auth.CloudPATVerifierConfig{FleetBaseURL: fleet.URL}))
+	router := tokenHandlerRouter(h)
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
 		for _, tc := range []struct {
 			name, token string
@@ -119,7 +114,7 @@ func TestMattermostTokenRoutesRequireHumanWorkspaceAdmin(t *testing.T) {
 			{"owner", ownerPAT, http.StatusOK}, {"admin", adminPAT, http.StatusOK},
 			{"member", memberPAT, http.StatusForbidden}, {"task-owner", taskToken, http.StatusForbidden},
 			{"outsider", outsiderPAT, http.StatusNotFound},
-			{"cloud-owner", "mcn_synthetic-test-node", http.StatusForbidden},
+			{"removed-cloud-credential", "mcn_synthetic-test-node", http.StatusUnauthorized},
 			{"daemon", daemonToken, http.StatusUnauthorized},
 			{"plugin", "mpi_synthetic-test-plugin", http.StatusUnauthorized},
 			{"unauthenticated", "", http.StatusUnauthorized},
