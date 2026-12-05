@@ -253,17 +253,18 @@ function InstallationRow({
   );
 }
 
-// mattermostDocsUrl points at the Mattermost integration guide on the docs
-// site, localized like the Slack and Telegram docs links.
+// mattermostDocsUrl points at the fork's Mattermost integration guide. The
+// upstream docs site does not publish it, so the link opens the localized
+// source page in the fork repository.
 function mattermostDocsUrl(lang: string | undefined): string {
-  const prefix = lang?.startsWith("zh")
-    ? "/zh"
+  const suffix = lang?.startsWith("zh")
+    ? ".zh"
     : lang?.startsWith("ja")
-      ? "/ja"
+      ? ".ja"
       : lang?.startsWith("ko")
-        ? "/ko"
+        ? ".ko"
         : "";
-  return `https://multica.ai/docs${prefix}/mattermost-bot-integration`;
+  return `https://github.com/Tr0sT/multica/blob/main/apps/docs/content/docs/mattermost-bot-integration${suffix}.mdx`;
 }
 
 // MattermostAgentBindButton is the per-agent CTA on the agent detail page.
