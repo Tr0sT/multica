@@ -3,7 +3,7 @@ on:
   push:
     branches: [sync-worker/upstream-20261208-4f53a9e1]
 permissions:
-  contents: write
+  contents: read
 jobs:
   prepare:
     if: github.repository == 'Tr0sT/multica' && github.ref == 'refs/heads/sync-worker/upstream-20261208-4f53a9e1'
@@ -165,12 +165,15 @@ jobs:
           git merge-base --is-ancestor 4f53a9e1e5316c2e84138f05b53850acb77b4f17 HEAD
           echo "SYNC_CANDIDATE_SHA=$(git rev-parse HEAD)"
           echo "SYNC_CANDIDATE_TREE=$(git rev-parse HEAD^{tree})"
-      - name: Publish only isolated staging branch
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Bundle the audited merge
         shell: bash
         run: |
           set -euo pipefail
-          gh auth setup-git
-          test -z "$(git ls-remote --heads origin refs/heads/sync-staging/upstream-20261208-4f53a9e1)"
-          git push origin HEAD:refs/heads/sync-staging/upstream-20261208-4f53a9e1
+          git bundle create "$RUNNER_TEMP/multica-sync.bundle" HEAD '^HEAD^1' '^HEAD^2'
+          git bundle verify "$RUNNER_TEMP/multica-sync.bundle"
+      - name: Upload the prepared merge
+        uses: actions/upload-artifact@v4
+        with:
+          name: multica-sync-20261208
+          path: ${{ runner.temp }}/multica-sync.bundle
+          if-no-files-found: error
