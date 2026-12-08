@@ -22,7 +22,7 @@ function preventDefault(event: Event) {
 export function useDragClickGuard() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const disarm = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
+    if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
     window.removeEventListener("click", preventDefault, true);
   }, []);
@@ -33,6 +33,7 @@ export function useDragClickGuard() {
       window.addEventListener("click", preventDefault, true);
     }, [disarm]),
     release: useCallback(() => {
+      if (timer.current !== null) clearTimeout(timer.current);
       timer.current = setTimeout(disarm, DRAG_CLICK_GUARD_MS);
     }, [disarm]),
   };
