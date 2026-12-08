@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: Tr0sT/multica-declarative
-          ref: 85a9b967c62fd341e7f8b63f2df1d842a92ee26b
+          ref: 6507af868c08a923134dc05015d8c771376f428f
           path: .declarative-consumer
           persist-credentials: false
       - uses: actions/setup-go@v5
