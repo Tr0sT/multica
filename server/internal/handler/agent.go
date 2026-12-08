@@ -139,19 +139,19 @@ type AgentResponse struct {
 	// members infer another member's integration footprint. Redacted to
 	// `nil` + `composio_toolkit_allowlist_redacted=true` for non-owners,
 	// mirroring the existing mcp_config redaction contract.
-	ComposioToolkitAllowlist         []string               `json:"composio_toolkit_allowlist,omitempty"`
-	ComposioToolkitAllowlistRedacted bool                   `json:"composio_toolkit_allowlist_redacted,omitempty"`
+	ComposioToolkitAllowlist         []string `json:"composio_toolkit_allowlist,omitempty"`
+	ComposioToolkitAllowlistRedacted bool     `json:"composio_toolkit_allowlist_redacted,omitempty"`
 	// ToolDetailsVisibility is who can read the inputs and outputs of the
 	// agent's tool calls in its run logs: "everyone" who can see the run, or
 	// "restricted" to the agent's owner and workspace owners/admins.
-	ToolDetailsVisibility string              `json:"tool_details_visibility"`
-	OwnerID               *string             `json:"owner_id"`
-	Skills                           []AgentSkillSummary    `json:"skills"`
-	DisabledRuntimeSkills            []DisabledRuntimeSkill `json:"disabled_runtime_skills"`
-	CreatedAt                        string                 `json:"created_at"`
-	UpdatedAt                        string                 `json:"updated_at"`
-	ArchivedAt                       *string                `json:"archived_at"`
-	ArchivedBy                       *string                `json:"archived_by"`
+	ToolDetailsVisibility string                 `json:"tool_details_visibility"`
+	OwnerID               *string                `json:"owner_id"`
+	Skills                []AgentSkillSummary    `json:"skills"`
+	DisabledRuntimeSkills []DisabledRuntimeSkill `json:"disabled_runtime_skills"`
+	CreatedAt             string                 `json:"created_at"`
+	UpdatedAt             string                 `json:"updated_at"`
+	ArchivedAt            *string                `json:"archived_at"`
+	ArchivedBy            *string                `json:"archived_by"`
 }
 
 // runtimeConfigGatewayTokenMask is the placeholder the API substitutes for
@@ -408,6 +408,8 @@ type AgentTaskResponse struct {
 	AgentPlugins             *agentplugins.TaskContext `json:"agent_plugins,omitempty"`
 	StartClaimSupported      bool                      `json:"start_claim_supported,omitempty"`
 	CancelledByCommentChange bool                      `json:"cancelled_by_comment_change,omitempty"`
+	ReassignedToTaskID       string                    `json:"reassigned_to_task_id,omitempty"`
+	ReassignedToAgentID      string                    `json:"reassigned_to_agent_id,omitempty"`
 	CancelledBy              *TaskCancellationActor    `json:"cancelled_by,omitempty"`
 
 	ID                   string                 `json:"id"`
@@ -912,9 +914,16 @@ func effectiveTaskSquadID(t db.AgentTaskQueue) pgtype.UUID {
 
 func taskToResponse(t db.AgentTaskQueue, workspaceID string) AgentTaskResponse {
 	var cancellation struct {
-		TaskID string `json:"comment_change_cancelled_task_id"`
+		TaskID                  string `json:"comment_change_cancelled_task_id"`
+		ReassignedCancelledTask string `json:"reassigned_cancelled_task_id"`
+		ReassignedToTaskID      string `json:"reassigned_to_task_id"`
+		ReassignedToAgentID     string `json:"reassigned_to_agent_id"`
 	}
 	_ = json.Unmarshal(t.Context, &cancellation)
+	taskIDStr := uuidToString(t.ID)
+	reassignedMatch := t.Status == "cancelled" &&
+		cancellation.ReassignedCancelledTask != "" &&
+		cancellation.ReassignedCancelledTask == taskIDStr
 	var result any
 	if t.Result != nil {
 		json.Unmarshal(t.Result, &result)
@@ -946,8 +955,20 @@ func taskToResponse(t db.AgentTaskQueue, workspaceID string) AgentTaskResponse {
 	}
 	return AgentTaskResponse{
 		// Task-scoped provenance must not transfer through copied retry context.
-		CancelledByCommentChange: t.Status == "cancelled" && cancellation.TaskID != "" && cancellation.TaskID == uuidToString(t.ID),
-		CancelledBy:              taskCancellationActorToResponse(t),
+		CancelledByCommentChange: t.Status == "cancelled" && cancellation.TaskID != "" && cancellation.TaskID == taskIDStr,
+		ReassignedToTaskID: func() string {
+			if reassignedMatch {
+				return cancellation.ReassignedToTaskID
+			}
+			return ""
+		}(),
+		ReassignedToAgentID: func() string {
+			if reassignedMatch {
+				return cancellation.ReassignedToAgentID
+			}
+			return ""
+		}(),
+		CancelledBy: taskCancellationActorToResponse(t),
 
 		ID:                     uuidToString(t.ID),
 		AgentID:                uuidToString(t.AgentID),
