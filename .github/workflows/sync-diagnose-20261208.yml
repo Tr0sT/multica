@@ -1,0 +1,29 @@
+name: Inspect December 8 merge
+on:
+  push:
+    branches: [sync-worker/upstream-20261208-4f53a9e1]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.repository == 'Tr0sT/multica'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 408af681c64ffa10f937fb55893e54531386de2a
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Inspect exact merge without committing or publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/multica-ai/multica.git 4f53a9e1e5316c2e84138f05b53850acb77b4f17
+          test "$(git merge-base HEAD 4f53a9e1e5316c2e84138f05b53850acb77b4f17)" = 142c3299e65712f3074e3b1369e8e654e836d41b
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -c rerere.enabled=false merge --no-ff --no-commit 4f53a9e1e5316c2e84138f05b53850acb77b4f17 || test "$(git rev-parse MERGE_HEAD)" = 4f53a9e1e5316c2e84138f05b53850acb77b4f17
+          git diff --name-only --diff-filter=U
+          git diff --cc
+          git diff --cached --stat
