@@ -102,6 +102,7 @@ stdenv.mkDerivation (finalAttrs: {
       --add-flags "$out/share/multica-web/apps/web/server.js"
     install -Dm644 LICENSE "$out/share/licenses/multica/LICENSE"
     install -Dm644 NOTICE "$out/share/licenses/multica/NOTICE"
+    install -Dm644 "packages/ee/LICENSE" "$out/share/licenses/multica/ee/LICENSE"
     runHook postInstall
   '';
 

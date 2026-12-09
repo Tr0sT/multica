@@ -40,6 +40,7 @@
     cp -R migrations "$out/share/multica/migrations"
     install -Dm644 "${source}/LICENSE" "$out/share/licenses/multica/LICENSE"
     install -Dm644 "${source}/NOTICE" "$out/share/licenses/multica/NOTICE"
+    install -Dm644 "${source}/server/ee/LICENSE" "$out/share/licenses/multica/ee/LICENSE"
   '';
 
   meta = {
