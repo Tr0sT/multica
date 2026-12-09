@@ -1,0 +1,55 @@
+name: Diagnose December 9 fork merge
+on:
+  push:
+    branches: [sync-worker/upstream-20261209-54624f5]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    if: github.repository == 'Tr0sT/multica' && github.ref == 'refs/heads/sync-worker/upstream-20261209-54624f5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 465d31025c2198bae14e1215fceb898303ea2864
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Inspect exact merge without publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 465d31025c2198bae14e1215fceb898303ea2864
+          git fetch --no-tags https://github.com/multica-ai/multica.git 54624f53617811b09e160ef6bfff1c1c306da91e
+          test "$(git merge-base HEAD 54624f53617811b09e160ef6bfff1c1c306da91e)" = 4f53a9e1e5316c2e84138f05b53850acb77b4f17
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -c rerere.enabled=false merge --no-ff --no-commit 54624f53617811b09e160ef6bfff1c1c306da91e || test "$(git rev-parse MERGE_HEAD)" = 54624f53617811b09e160ef6bfff1c1c306da91e
+          echo 'UNMERGED PATHS'
+          git diff --name-only --diff-filter=U
+          git diff --cc --diff-filter=U
+          echo 'AUTO-MERGED OVERLAP PATHS'
+          python3 <<'PY'
+          import subprocess
+          def tree(ref):
+              result = {}
+              for raw in subprocess.check_output(['git','ls-tree','-r','-z',ref]).split(b'\0'):
+                  if raw:
+                      meta,path = raw.split(b'\t',1)
+                      result[path] = meta
+              return result
+          b,f,u = map(tree, ['4f53a9e1e5316c2e84138f05b53850acb77b4f17','465d31025c2198bae14e1215fceb898303ea2864','54624f53617811b09e160ef6bfff1c1c306da91e'])
+          for p in sorted(b.keys() | f.keys() | u.keys()):
+              if b.get(p) != f.get(p) and b.get(p) != u.get(p) and f.get(p) != u.get(p):
+                  print(p.decode())
+          PY
+          git diff --cached --stat
+          git diff --name-only --diff-filter=U > "$RUNNER_TEMP/conflicts.txt"
+          git diff --cc --diff-filter=U > "$RUNNER_TEMP/conflicts.diff"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: merge-diagnostics
+          path: |
+            ${{ runner.temp }}/conflicts.txt
+            ${{ runner.temp }}/conflicts.diff
+          if-no-files-found: error
