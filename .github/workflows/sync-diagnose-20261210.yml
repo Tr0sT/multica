@@ -56,6 +56,17 @@ jobs:
           Path('AGENTS.md').write_text(u)
           PY
           git add AGENTS.md
+          # The fork retained exact-prefix allowlist checks; upstream's new SQL lint also needs strconv.
+          python3 <<'PY'
+          from pathlib import Path
+          p=Path('server/internal/migrations/migrations_lint_test.go')
+          s=p.read_text()
+          assert 'strconv.Atoi(' in s and '\t"strconv"\n' not in s
+          assert s.count('\t"sort"\n') == 1
+          p.write_text(s.replace('\t"sort"\n','\t"sort"\n\t"strconv"\n'))
+          PY
+          gofmt -w server/internal/migrations/migrations_lint_test.go
+          git add server/internal/migrations/migrations_lint_test.go
           git diff --cached --exit-code HEAD -- server/go.mod server/go.sum flake.lock .github/workflows
           git diff --cached --stat HEAD -- pnpm-lock.yaml
           test -z "$(git diff --name-only --diff-filter=U)"
