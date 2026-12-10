@@ -446,7 +446,7 @@ describe("ChatPage URL synchronization", () => {
     // The conversation is already visible while the router still exposes
     // the list URL. Back must supersede the pending session navigation.
     replace.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: "Chat", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Chat$/ }));
 
     expect(replace).toHaveBeenLastCalledWith("/acme/chat?creator=all&view=review");
     expect(storeRef.current.activeSessionId).toBeNull();
@@ -461,7 +461,7 @@ describe("ChatPage URL synchronization", () => {
     inspection.readOnly = true;
     const { replace } = renderPage("creator=other&session=foreign&view=review");
 
-    fireEvent.click(screen.getByRole("button", { name: "Chat", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Chat$/ }));
 
     expect(replace).toHaveBeenLastCalledWith("/acme/chat?creator=other&view=review");
     expect(storeRef.current.activeSessionId).toBeNull();
@@ -474,7 +474,7 @@ describe("ChatPage URL synchronization", () => {
     expect(screen.getByText("chat-input")).toBeInTheDocument();
     replace.mockClear();
 
-    fireEvent.click(screen.getByRole("button", { name: "Chat", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Chat$/ }));
 
     expect(replace).toHaveBeenLastCalledWith("/acme/chat?creator=all&view=review");
     expect(screen.queryByText("chat-input")).not.toBeInTheDocument();
