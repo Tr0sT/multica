@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { StrictMode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -100,13 +100,16 @@ const mockCurrentSession = vi.hoisted(() => ({
 
 vi.mock("./components/chat-session-header", () => ({
   ChatSessionHeader: ({
+    leading,
     session,
     onArchive,
   }: {
+    leading?: ReactNode;
     session: { id: string; agent_id: string };
     onArchive?: (s: { id: string; agent_id: string }) => void;
   }) => (
     <div>
+      {leading}
       <span>chat-session-header</span>
       {onArchive && (
         <button type="button" onClick={() => onArchive(session)}>
@@ -425,6 +428,59 @@ describe("ChatPage URL synchronization", () => {
       mockSetActiveSession(null);
     });
     expect(replace).toHaveBeenLastCalledWith("/acme/chat");
+  });
+
+  it("supersedes a pending session navigation when returning to the compact list", () => {
+    layout.width = FOLD_INNER_PORTRAIT;
+    inspection.admin = true;
+    inspection.readOnly = true;
+    const { replace, rerender } = renderPage("creator=all&view=review");
+    mockSelectSession.mockImplementationOnce((session: { id: string }) => {
+      mockSetActiveSession(session.id);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "select-thread" }));
+    expect(replace).toHaveBeenLastCalledWith(
+      "/acme/chat?creator=all&view=review&session=session-9",
+    );
+    // The conversation is already visible while the router still exposes
+    // the list URL. Back must supersede the pending session navigation.
+    replace.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: /^Chat$/ }));
+
+    expect(replace).toHaveBeenLastCalledWith("/acme/chat?creator=all&view=review");
+    expect(storeRef.current.activeSessionId).toBeNull();
+    rerender({ search: "creator=all&view=review" });
+    expect(screen.getByRole("button", { name: "select-thread" })).toBeInTheDocument();
+    expect(screen.queryByText("chat-input")).not.toBeInTheDocument();
+  });
+
+  it("preserves inspection filters when returning from a committed compact session", () => {
+    layout.width = FOLD_INNER_PORTRAIT;
+    inspection.admin = true;
+    inspection.readOnly = true;
+    const { replace } = renderPage("creator=other&session=foreign&view=review");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Chat$/ }));
+
+    expect(replace).toHaveBeenLastCalledWith("/acme/chat?creator=other&view=review");
+    expect(storeRef.current.activeSessionId).toBeNull();
+    expect(screen.getByRole("button", { name: "select-thread" })).toBeInTheDocument();
+  });
+
+  it("clears a pending agent intent when returning from compact compose", () => {
+    layout.width = FOLD_INNER_PORTRAIT;
+    const { replace, rerender } = renderPage("creator=all&view=review&agent=agent-1");
+    expect(screen.getByText("chat-input")).toBeInTheDocument();
+    replace.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Chat$/ }));
+
+    expect(replace).toHaveBeenLastCalledWith("/acme/chat?creator=all&view=review");
+    expect(screen.queryByText("chat-input")).not.toBeInTheDocument();
+    rerender({ search: "creator=all&view=review" });
+    expect(screen.getByRole("button", { name: "select-thread" })).toBeInTheDocument();
+    expect(mockStartNewChat).toHaveBeenCalledTimes(1);
   });
 
   it.each(["pathname", "rehydration"])(

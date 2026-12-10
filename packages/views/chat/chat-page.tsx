@@ -388,9 +388,16 @@ export function ChatPage() {
     />
   );
   const backToList = () => {
+    supersedeAgentIntent();
     setSessionTransition(null);
     c.setActiveSession(null);
     setComposingNew(false);
+    // Selection can still be navigating while the rendered URL has no
+    // session. Always supersede it so a late URL commit cannot reopen it.
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("session");
+    params.delete("agent");
+    replace(params.size ? `${wsPaths.chat()}?${params}` : wsPaths.chat());
   };
 
   // The conversation pane: message list / skeleton / empty above a persistent
