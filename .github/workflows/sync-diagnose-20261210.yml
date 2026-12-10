@@ -1,0 +1,50 @@
+name: Diagnose December 10 fork merge
+on:
+  push:
+    branches: [sync-worker/upstream-20261210-75c9857]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    if: github.repository == 'Tr0sT/multica' && github.ref == 'refs/heads/sync-worker/upstream-20261210-75c9857'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 267a74afcc3f5a10208ef078f97eaac4b6718381
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Inspect exact merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=267a74afcc3f5a10208ef078f97eaac4b6718381
+          up=75c985740372473c680082ce7540cc6e5c81f0f4
+          mb=54624f53617811b09e160ef6bfff1c1c306da91e
+          git fetch --no-tags https://github.com/multica-ai/multica.git "$up"
+          test "$(git merge-base "$base" "$up")" = "$mb"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -c rerere.enabled=false merge --no-ff --no-commit "$up" || test "$(git rev-parse MERGE_HEAD)" = "$up"
+          echo 'CONFLICTS:'
+          git diff --name-only --diff-filter=U
+          git diff --cc -- $(git diff --name-only --diff-filter=U) || true
+          echo 'FORK OVERLAPS:'
+          comm -12 <(git diff --name-only "$mb" "$base" | sort) <(git diff --name-only "$mb" "$up" | sort)
+          echo 'BUILD AND MIGRATION CHANGES:'
+          git diff --name-status "$mb" "$up" -- .github scripts server/migrations server/go.mod server/go.sum pnpm-lock.yaml pnpm-workspace.yaml package.json
+          echo 'INSTRUCTIONS:'
+          git ls-files '*AGENTS.md' | sort -u
+          echo 'LOCK DIFF STAT:'
+          git diff --stat "$base" -- pnpm-lock.yaml pnpm-workspace.yaml server/go.mod server/go.sum flake.lock
+          echo 'COLLIDING MIGRATION GROUPS:'
+          python3 - <<'PY'
+          from collections import defaultdict
+          from pathlib import Path
+          versions=defaultdict(list)
+          for p in Path('server/migrations').glob('*.up.sql'):
+              versions[p.name.split('_')[0]].append(p.name)
+          for k,v in sorted(versions.items()):
+              if len(v)>1 and k.isdigit() and int(k)>785: print(k, sorted(v))
+          PY
