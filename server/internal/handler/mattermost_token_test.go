@@ -162,7 +162,7 @@ func TestMattermostTokenHandlersRetainAuthorizationBackstop(t *testing.T) {
 	h, id, _ := tokenHandlerFixture(t)
 	member := createTestUserAndMember(t, "member")
 	for _, handler := range []http.HandlerFunc{h.ExportMattermostToken, h.ImportMattermostToken} {
-		for _, tc := range []struct{ user, source string }{{member, ""}, {testUserID, "task_token"}, {testUserID, "cloud_pat"}} {
+		for _, tc := range []struct{ user, source string }{{member, ""}, {testUserID, "task_token"}, {testUserID, "cloud_pat"}, {testUserID, "mcp"}} {
 			req := testutil.WithURLParams(newRequest(http.MethodPut, "/unused", nil), "id", testWorkspaceID, "installationId", id)
 			req.Header.Set("X-User-ID", tc.user)
 			req.Header.Set("X-Actor-Source", tc.source)
