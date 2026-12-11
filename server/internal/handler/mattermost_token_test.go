@@ -83,6 +83,21 @@ func TestMattermostTokenRoutesRequireHumanWorkspaceAdmin(t *testing.T) {
 	outsider := createTestUserAndMember(t, "")
 	ownerPAT, adminPAT, memberPAT := tokenHandlerPAT(t, testUserID), tokenHandlerPAT(t, admin), tokenHandlerPAT(t, member)
 	outsiderPAT := tokenHandlerPAT(t, outsider)
+	// MCP-scoped personal tokens must not export or import bot credentials over REST.
+	mcpReadPAT := "mul_synthetic_" + uuid.NewString()
+	mcpWritePAT := "mul_synthetic_" + uuid.NewString()
+	for _, fixture := range []struct {
+		token  string
+		scopes []string
+	}{
+		{mcpReadPAT, []string{auth.PATScopeMCPRead}},
+		{mcpWritePAT, []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite}},
+	} {
+		dbfx.Insert(t, "personal_access_token", testutil.Cols{
+			"user_id": testUserID, "name": "synthetic scoped token test", "token_hash": auth.HashToken(fixture.token),
+			"token_prefix": "mul_synthetic", "scopes": fixture.scopes,
+		})
+	}
 	taskToken := "mat_synthetic_" + uuid.NewString()
 	task := dbfx.Task(t, agent, testutil.Cols{"runtime_id": testRuntimeID})
 	dbfx.Insert(t, "task_token", testutil.Cols{
@@ -113,6 +128,7 @@ func TestMattermostTokenRoutesRequireHumanWorkspaceAdmin(t *testing.T) {
 		}{
 			{"owner", ownerPAT, http.StatusOK}, {"admin", adminPAT, http.StatusOK},
 			{"member", memberPAT, http.StatusForbidden}, {"task-owner", taskToken, http.StatusForbidden},
+			{"mcp-read-owner", mcpReadPAT, http.StatusForbidden}, {"mcp-write-owner", mcpWritePAT, http.StatusForbidden},
 			{"outsider", outsiderPAT, http.StatusNotFound},
 			{"removed-cloud-credential", "mcn_synthetic-test-node", http.StatusUnauthorized},
 			{"daemon", daemonToken, http.StatusUnauthorized},
