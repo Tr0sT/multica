@@ -37,11 +37,65 @@ jobs:
           test "$(git merge-base HEAD 056f6bde410dedd9e5db2422944f9fe877b98705)" = 75c985740372473c680082ce7540cc6e5c81f0f4
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git -c rerere.enabled=false merge --no-ff --no-commit 056f6bde410dedd9e5db2422944f9fe877b98705 || {
-            git status --short
-            git diff --cc
-            exit 1
-          }
+          git -c rerere.enabled=false merge --no-ff --no-commit 056f6bde410dedd9e5db2422944f9fe877b98705 || test "$(git rev-parse MERGE_HEAD)" = 056f6bde410dedd9e5db2422944f9fe877b98705
+          python3 <<'PY'
+          import json,subprocess,re
+          from pathlib import Path
+          locales=['en','es','fr','ja','ko','pt-BR','ru','zh-Hans','zh-Hant']
+          settings=[f'packages/views/locales/{lang}/settings.json' for lang in locales]
+          guard='server/internal/handler/actor_guards.go'
+          tests='server/internal/handler/actor_guards_test.go'
+          daemon='server/internal/handler/daemon.go'
+          conflicts=subprocess.check_output(['git','diff','--name-only','--diff-filter=U'],text=True).splitlines()
+          assert set(conflicts)==set(settings+[guard,tests,daemon]), conflicts
+          def stage(n,p):
+              return subprocess.check_output(['git','show',f':{n}:{p}'],text=True)
+          def replace(s,old,new):
+              assert s.count(old)==1, old
+              return s.replace(old,new)
+          for p in settings:
+              original=Path(p).read_text()
+              pattern=r'^<<<<<<< HEAD\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]+\n'
+              matches=list(re.finditer(pattern,original,re.M|re.S))
+              assert len(matches)==1,p
+              m=matches[0]
+              fork,upstream=m.group(1),m.group(2)
+              assert fork.startswith('  "mattermost": {') and upstream.startswith('  "multica_mcp": {'),p
+              merged=original[:m.start()]+fork+'  },\n'+upstream+original[m.end():]
+              b,f,u,c=map(json.loads,[stage(1,p),stage(2,p),stage(3,p),merged])
+              for k in b.keys()|f.keys()|u.keys():
+                  if f.get(k)==b.get(k): assert c.get(k)==u.get(k),(p,k)
+                  elif u.get(k)==b.get(k): assert c.get(k)==f.get(k),(p,k)
+                  else: assert c.get(k)==f.get(k)==u.get(k),(p,k)
+              Path(p).write_text(merged)
+          # Both machine-credential sets must remain denied. Retain the retired
+          # cloud stamp as a defense-in-depth boundary for fork token export.
+          g=stage(3,guard)
+          g=replace(g,'case "task_token", "mcp":','// The retired cloud PAT stamp must never authorize a human-only route.\n\tcase "task_token", "mcp", "cloud_pat":')
+          Path(guard).write_text(g)
+          t=stage(3,tests)
+          t=replace(t,'{name: "mcp", actorSource: "mcp"},','{name: "mcp", actorSource: "mcp"},\n\t\t{name: "retired_cloud_pat", actorSource: "cloud_pat"},')
+          t=replace(t,'sources ("task_token", "mcp"),','sources ("task_token", "mcp", "cloud_pat"),')
+          t=replace(t,'[]string{"task_token", "mcp"}','[]string{"task_token", "mcp", "cloud_pat"}')
+          Path(tests).write_text(t)
+          # Carry upstream's Redis round through both heartbeat transports
+          # while preserving the capability-gated marketplace claim.
+          d=Path(daemon).read_text()
+          def heartbeat(m):
+              f,u=m.group(1),m.group(2)
+              assert 'claimAgentMarketplaceSync' in f and 'DaemonCapabilityAgentPluginBundlesV1' in f
+              assert u.strip().endswith('req, redisRound)')
+              assert f.count('req)')==1
+              return f.replace('req)','req, redisRound)')
+          d,n=re.subn(pattern,heartbeat,d,flags=re.M|re.S)
+          assert n==2
+          Path(daemon).write_text(d)
+          # Test the actual fork token handlers against the new MCP stamp.
+          p=Path('server/internal/handler/mattermost_token_test.go')
+          p.write_text(replace(p.read_text(),'{testUserID, "cloud_pat"}}','{testUserID, "cloud_pat"}, {testUserID, "mcp"}}'))
+          subprocess.run(['git','add',*conflicts,str(p)],check=True)
+          PY
+          test -z "$(git diff --name-only --diff-filter=U)"
           git diff --cached --exit-code HEAD -- server/go.mod server/go.sum pnpm-lock.yaml pnpm-workspace.yaml package.json flake.lock .github/workflows .github/actions
           git diff --cached --stat HEAD
           test -z "$(git diff --name-only --diff-filter=U)"
@@ -56,6 +110,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          gofmt -w server/internal/handler/actor_guards.go server/internal/handler/actor_guards_test.go server/internal/handler/daemon.go server/internal/handler/mattermost_token_test.go
+          git add server/internal/handler/actor_guards.go server/internal/handler/actor_guards_test.go server/internal/handler/daemon.go server/internal/handler/mattermost_token_test.go
           make sqlc
           git add server/pkg/db/generated server/ee
           git diff --cached --check
@@ -69,6 +125,7 @@ jobs:
           go test ./internal/migrations ./cmd/migrate -count=1
           go run ./cmd/migrate up
           go build ./cmd/server ./cmd/multica ./cmd/migrate
+          go test ./internal/handler -run '^(TestRequireHumanActor|TestMattermostToken)' -count=1 -v
       - name: Audit fork and upstream tree preservation
         shell: bash
         run: |
@@ -85,7 +142,7 @@ jobs:
                       out[path]=meta
               return out
           b,f,u,c=map(tree,['75c985740372473c680082ce7540cc6e5c81f0f4','27ecf2d9a290a8c726629b6f9d1668a9a7a98c07','056f6bde410dedd9e5db2422944f9fe877b98705','HEAD'])
-          exceptions=set()
+          exceptions={b'server/internal/handler/mattermost_token_test.go'}
           fcount=ucount=overlap=0
           for p in b.keys()|f.keys()|u.keys()|c.keys():
               bv,fv,uv,cv=[t.get(p) for t in (b,f,u,c)]
