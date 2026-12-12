@@ -42,9 +42,8 @@ func isMachineCredentialActor(r *http.Request) bool {
 	// client-supplied value before stamping its own, so a recognized value here
 	// is authoritative.
 	switch r.Header.Get("X-Actor-Source") {
-	// Cloud-node PAT authentication was removed; its legacy actor stamp must
-	// still never authorize a human-only fork secret boundary.
-	case "task_token", "cloud_pat":
+	// The retired cloud PAT stamp must never authorize a human-only route.
+	case "task_token", "mcp", "cloud_pat":
 		return true
 	default:
 		return false
