@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = 00d936a0a9d326c835bb74b32833f13207cb6b92
           git fetch --no-tags https://github.com/multica-ai/multica.git dd41460cc57ed02a641f063859d3d4da74a2c08d
-          test "$(git merge-base HEAD dd41460cc57ed02a641f063859d3d4da74a2c08d)" = dd41460e410dedd9e5db2422944f9fe877b98705
+          test "$(git merge-base HEAD dd41460cc57ed02a641f063859d3d4da74a2c08d)" = 056f6bde410dedd9e5db2422944f9fe877b98705
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git -c rerere.enabled=false merge --no-ff --no-commit dd41460cc57ed02a641f063859d3d4da74a2c08d || test "$(git rev-parse MERGE_HEAD)" = dd41460cc57ed02a641f063859d3d4da74a2c08d
@@ -87,7 +87,7 @@ jobs:
                       meta,path=raw.split(b'\t',1)
                       out[path]=meta
               return out
-          b,f,u,c=map(tree,['dd41460e410dedd9e5db2422944f9fe877b98705','00d936a0a9d326c835bb74b32833f13207cb6b92','dd41460cc57ed02a641f063859d3d4da74a2c08d','HEAD'])
+          b,f,u,c=map(tree,['056f6bde410dedd9e5db2422944f9fe877b98705','00d936a0a9d326c835bb74b32833f13207cb6b92','dd41460cc57ed02a641f063859d3d4da74a2c08d','HEAD'])
           exceptions=set()
           fcount=ucount=overlap=0
           for p in b.keys()|f.keys()|u.keys()|c.keys():
