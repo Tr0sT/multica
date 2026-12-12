@@ -1136,7 +1136,7 @@ func (h *Handler) SendChatMessage(w http.ResponseWriter, r *http.Request) {
 	msg := sent.Message
 	task := sent.Task
 	if sent.Steered {
-		h.notifyTaskSupplementAvailable(task)
+		h.notifyTaskSupplementAvailable(r.Context(), task)
 	}
 	currentTitle := session.Title
 	if sent.InitialTitle != "" {

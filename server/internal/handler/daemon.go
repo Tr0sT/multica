@@ -25,6 +25,7 @@ import (
 	"github.com/multica-ai/multica/server/internal/auth"
 	"github.com/multica-ai/multica/server/internal/daemonws"
 	"github.com/multica-ai/multica/server/internal/dbreader"
+	"github.com/multica-ai/multica/server/internal/connectedapps"
 	"github.com/multica-ai/multica/server/internal/events"
 	"github.com/multica-ai/multica/server/internal/integrations/lark"
 	"github.com/multica-ai/multica/server/internal/integrations/mattermost"
@@ -85,7 +86,7 @@ func (h *Handler) requireDaemonWorkspaceAccess(w http.ResponseWriter, r *http.Re
 	}
 
 	// Workspace-bound PAT: refuse any daemon route targeting a different workspace.
-	if pat, ok := middleware.PersonalAccessTokenFromContext(r.Context()); ok && pat.WorkspaceID != "" && pat.WorkspaceID != workspaceID {
+	if patBoundToOtherWorkspace(r, workspaceID) {
 		writeError(w, http.StatusForbidden, "token is bound to a different workspace")
 		return false
 	}
@@ -318,6 +319,11 @@ func (h *Handler) verifyDaemonWorkspaceAccess(r *http.Request, workspaceID strin
 			return err == nil && allowed
 		}
 		return true
+	}
+	// Same workspace-bound PAT rule as requireDaemonWorkspaceAccess: batch
+	// claim and deregister skip another workspace's runtimes.
+	if patBoundToOtherWorkspace(r, workspaceID) {
+		return false
 	}
 	userID := requestUserID(r)
 	if userID == "" {
@@ -1926,7 +1932,7 @@ func (h *Handler) processHeartbeat(ctx context.Context, runtimeID string, req pr
 	ack := &protocol.DaemonHeartbeatAckPayload{
 		RuntimeID:          runtimeID,
 		Status:             "ok",
-		ServerCapabilities: []string{protocol.DaemonCapabilityRPCV1},
+		ServerCapabilities: []string{protocol.DaemonCapabilityRPCV1, protocol.DaemonCapabilityTaskTerminalHintV1},
 	}
 
 	var pipelinedUpdate, pipelinedModel, pipelinedSkills, pipelinedImport *heartbeatProbe
@@ -2427,7 +2433,8 @@ func (h *Handler) ClaimTasksByRuntime(w http.ResponseWriter, r *http.Request) {
 		recovery = undeliveredClaimRecovery(req.DaemonID, *req.HeldTaskIDs, authorized, runtimeByID)
 	}
 
-	claimed, forceRechecked, err := h.TaskService.ClaimTasksForRuntimesWithRecovery(r.Context(), authorized, maxTasks, recovery, forceRecheck...)
+	claimCtx := service.WithThreadConcurrency(r.Context(), requestHasClientCapability(r, protocol.DaemonCapabilityThreadConcurrencyV1))
+	claimed, forceRechecked, err := h.TaskService.ClaimTasksForRuntimesWithRecovery(claimCtx, authorized, maxTasks, recovery, forceRecheck...)
 	if err != nil {
 		slog.Warn("claim tasks failed", append(logger.RequestAttrs(r), "error", err)...)
 		writeError(w, http.StatusInternalServerError, "failed to claim tasks")
@@ -3252,6 +3259,7 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 		}
 	}
 	supportsCoalescedComments := requestHasClientCapability(r, protocol.DaemonCapabilityCoalescedCommentsV1)
+	supportsThreadConcurrency := requestHasClientCapability(r, protocol.DaemonCapabilityThreadConcurrencyV1)
 	// Empty-but-non-nil so pgx persists '{}' rather than NULL for tasks without
 	// comment input. Comment tasks replace this with the ids actually embedded
 	// in the capability-aware response built below.
@@ -3420,6 +3428,14 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 				slog.Warn("daemon claim: authorize apps gateway overlay failed", "task_id", uuidToString(task.ID), "error", err)
 			} else {
 				overlay = authorized
+			}
+			for _, app := range resp.ConnectedApps {
+				if app.Provider == connectedapps.CLIProvider && app.AccountStatus == "connected" {
+					if tok, err := h.ConnectedApps.MintTaskToken(task.ID); err == nil {
+						resp.AppsGatewayToken = tok
+					}
+					break
+				}
 			}
 		}
 		if merged, err := mergeMCPOverlay(mcpConfig, overlay); err != nil {
@@ -3950,13 +3966,15 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 			}
 		} else if !task.ForceFreshSession {
 			// Non-rerun follow-up on the same issue: resume the most recent
-			// (agent, issue) session so the agent keeps the issue's conversation
-			// context across turns. The "Focus on the comment below" guard in
-			// prompt.go defends against inheriting the prior turn's "Done."
-			// marker, and GetLastTaskSession already excludes poisoned sessions.
+			// session so the agent keeps conversation context across turns.
+			// When the daemon supports thread concurrency (MUL-11008), scope
+			// resume to (agent, issue, comment_thread_id) so parallel threads
+			// never collide on one session or workdir.
 			if prior, err := h.Queries.GetLastTaskSession(r.Context(), db.GetLastTaskSessionParams{
-				AgentID: task.AgentID,
-				IssueID: task.IssueID,
+				AgentID:         task.AgentID,
+				IssueID:         task.IssueID,
+				ThreadScoped:    supportsThreadConcurrency,
+				CommentThreadID: task.CommentThreadID,
 			}); err == nil && prior.SessionID.Valid {
 				if prior.RuntimeID == task.RuntimeID {
 					resp.PriorSessionID = prior.SessionID.String
@@ -3980,8 +3998,10 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 			// be carried over — even when that older session resumes cleanly,
 			// which the resume-presence gate would otherwise pass silently.
 			if missing, err := h.Queries.GetLatestTaskRolloutMissing(r.Context(), db.GetLatestTaskRolloutMissingParams{
-				AgentID: task.AgentID,
-				IssueID: task.IssueID,
+				AgentID:         task.AgentID,
+				IssueID:         task.IssueID,
+				ThreadScoped:    supportsThreadConcurrency,
+				CommentThreadID: task.CommentThreadID,
 			}); err == nil && missing {
 				resp.PriorSessionResumeUnavailable = true
 			}
@@ -4050,17 +4070,39 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 			// zero, and the anchor would only invite a read returning nothing.
 			if commentDeltaScope != nil {
 				if cnt, err := h.Queries.CountNewCommentsSince(r.Context(), db.CountNewCommentsSinceParams{
-					AnchorID:    commentDeltaScope.AnchorID,
-					IssueID:     commentDeltaScope.IssueID,
-					WorkspaceID: commentDeltaScope.WorkspaceID,
-					Since:       resumeAnchor.StartedAt,
-					AuthorID:    task.AgentID,
+					AnchorID:        commentDeltaScope.AnchorID,
+					IssueID:         commentDeltaScope.IssueID,
+					WorkspaceID:     commentDeltaScope.WorkspaceID,
+					Since:           resumeAnchor.StartedAt,
+					AuthorID:        task.AgentID,
+					ThreadScoped:    supportsThreadConcurrency,
+					CommentThreadID: task.CommentThreadID,
 				}); err == nil {
 					resp.NewCommentsDeltaKnown = true
 					if cnt > 0 {
 						resp.NewCommentCount = int(cnt)
 						resp.NewCommentsSince = resumeAnchor.StartedAt.Time.UTC().Format(time.RFC3339)
 					}
+				}
+			}
+		}
+		if supportsThreadConcurrency {
+			if siblings, err := h.Queries.ListActiveIssueSiblingTasks(r.Context(), db.ListActiveIssueSiblingTasksParams{
+				IssueID:       task.IssueID,
+				ExcludeTaskID: task.ID,
+				WorkspaceID:   runtime.WorkspaceID,
+			}); err == nil && len(siblings) > 0 {
+				resp.ActiveSiblingRuns = make([]ActiveSiblingRunData, 0, len(siblings))
+				for _, s := range siblings {
+					resp.ActiveSiblingRuns = append(resp.ActiveSiblingRuns, ActiveSiblingRunData{
+						TaskID:          uuidToString(s.ID),
+						AgentID:         uuidToString(s.AgentID),
+						AgentName:       s.AgentName,
+						Status:          s.Status,
+						CommentThreadID: uuidToString(s.CommentThreadID),
+						WakeupID:        s.WakeupID,
+						TriggerSummary:  s.TriggerSummary.String,
+					})
 				}
 			}
 		}
@@ -4837,7 +4879,8 @@ func (h *Handler) ClaimTaskByRuntime(w http.ResponseWriter, r *http.Request) {
 	authMs = time.Since(start).Milliseconds()
 
 	claimStart := time.Now()
-	task, err := h.TaskService.ClaimTaskForRuntime(r.Context(), parseUUID(runtimeID))
+	claimCtx := service.WithThreadConcurrency(r.Context(), requestHasClientCapability(r, protocol.DaemonCapabilityThreadConcurrencyV1))
+	task, err := h.TaskService.ClaimTaskForRuntime(claimCtx, parseUUID(runtimeID))
 	claimMs = time.Since(claimStart).Milliseconds()
 	if err != nil {
 		outcome = "error_claim"
@@ -6802,7 +6845,11 @@ func (h *Handler) CancelTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	taskID := chi.URLParam(r, "taskId")
-	existing, err := h.Queries.GetAgentTask(r.Context(), parseUUID(taskID))
+	taskUUID, ok := parseUUIDOrBadRequest(w, taskID, "task_id")
+	if !ok {
+		return
+	}
+	existing, err := h.Queries.GetAgentTask(r.Context(), taskUUID)
 	if err != nil || uuidToString(existing.IssueID) != uuidToString(issue.ID) {
 		writeError(w, http.StatusNotFound, "task not found")
 		return
