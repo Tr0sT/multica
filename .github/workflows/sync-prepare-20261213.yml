@@ -1,0 +1,149 @@
+name: Prepare December 13 fork merge
+on:
+  push:
+    branches: [sync-worker/upstream-20261213-6014e1c]
+permissions:
+  contents: read
+jobs:
+  prepare:
+    if: github.repository == 'Tr0sT/multica' && github.ref == 'refs/heads/sync-worker/upstream-20261213-6014e1c'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: multica
+          POSTGRES_USER: multica
+          POSTGRES_PASSWORD: multica
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U multica -d multica"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgres://multica:multica@localhost:5432/multica?sslmode=disable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 63289a25b9a7e86f8d3481b0c77de9a6d64cf778
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge exact upstream and retain fork instructions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 63289a25b9a7e86f8d3481b0c77de9a6d64cf778
+          git fetch --no-tags https://github.com/multica-ai/multica.git 6014e1c2bbd10033bb4782e6fe65ca9e43ce4a58
+          test "$(git merge-base HEAD 6014e1c2bbd10033bb4782e6fe65ca9e43ce4a58)" = 3c698f62708d1da6329e763fc1d22a18655df57d
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -c rerere.enabled=false merge --no-ff --no-commit 6014e1c2bbd10033bb4782e6fe65ca9e43ce4a58 || test "$(git rev-parse MERGE_HEAD)" = 6014e1c2bbd10033bb4782e6fe65ca9e43ce4a58
+          if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
+            git diff --name-only --diff-filter=U
+            git diff --cc --diff-filter=U
+            exit 1
+          fi
+          test -z "$(git diff --name-only --diff-filter=U)"
+          git diff --cached --exit-code HEAD -- server/go.mod server/go.sum pnpm-lock.yaml pnpm-workspace.yaml package.json flake.lock .github/workflows .github/actions
+          git diff --cached --stat HEAD
+          test -z "$(git diff --name-only --diff-filter=U)"
+          find . -name AGENTS.md -not -path './.git/*' -print
+          git diff --cached HEAD -- server/migrations | head -n 500 || true
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '~1.27.4'
+          check-latest: true
+          cache-dependency-path: server/go.sum
+      - name: Regenerate SQL and check isolated database and binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          make sqlc
+          git add server/pkg/db/generated server/ee
+          git diff --cached --check
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          git commit -m 'merge: sync upstream 6014e1c'
+          test "$(git rev-parse HEAD^1)" = 63289a25b9a7e86f8d3481b0c77de9a6d64cf778
+          test "$(git rev-parse HEAD^2)" = 6014e1c2bbd10033bb4782e6fe65ca9e43ce4a58
+          node scripts/check-migration-numbers.mjs --base 63289a25b9a7e86f8d3481b0c77de9a6d64cf778 --head HEAD
+          cd server
+          go test ./internal/migrations ./cmd/migrate -count=1
+          go run ./cmd/migrate up
+          go build ./cmd/server ./cmd/multica ./cmd/migrate
+          go test ./internal/handler -run '^(TestRequireHumanActor|TestMattermostToken|TestLarkCLIApp_|TestWorkspaceBoundPAT|TestRemoteApps_)' -count=1 -v
+      - name: Audit fork and upstream tree preservation
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          git diff 63289a25b9a7e86f8d3481b0c77de9a6d64cf778 HEAD --check
+          python3 <<'PY'
+          import subprocess
+          def tree(ref):
+              out={}
+              for raw in subprocess.check_output(['git','ls-tree','-r','-z',ref]).split(b'\0'):
+                  if raw:
+                      meta,path=raw.split(b'\t',1)
+                      out[path]=meta
+              return out
+          b,f,u,c=map(tree,['3c698f62708d1da6329e763fc1d22a18655df57d','63289a25b9a7e86f8d3481b0c77de9a6d64cf778','6014e1c2bbd10033bb4782e6fe65ca9e43ce4a58','HEAD'])
+          exceptions=set()
+          fcount=ucount=overlap=0
+          for p in b.keys()|f.keys()|u.keys()|c.keys():
+              bv,fv,uv,cv=[t.get(p) for t in (b,f,u,c)]
+              if p in exceptions or p.startswith((b'server/pkg/db/generated/',b'server/ee/')): continue
+              if fv!=bv and uv==bv:
+                  assert cv==fv,('lost fork-only change',p)
+                  fcount+=1
+              elif uv!=bv and fv==bv:
+                  assert cv==uv,('lost upstream-only change',p)
+                  ucount+=1
+              elif fv==uv:
+                  assert cv==fv,('unexpected change',p)
+              else:
+                  assert cv is not None or (fv is None and uv is None),('lost overlapping path',p)
+                  print('Overlapping path:',p.decode())
+                  overlap+=1
+          print('Fork-only paths checked:',fcount,'upstream-only:',ucount,'overlap:',overlap)
+          PY
+          git merge-base --is-ancestor 63289a25b9a7e86f8d3481b0c77de9a6d64cf778 HEAD
+          git merge-base --is-ancestor 6014e1c2bbd10033bb4782e6fe65ca9e43ce4a58 HEAD
+          echo "SYNC_CANDIDATE_SHA=$(git rev-parse HEAD)"
+          echo "SYNC_CANDIDATE_TREE=$(git rev-parse HEAD^{tree})"
+          git bundle create "$RUNNER_TEMP/multica-sync.bundle" HEAD '^63289a25b9a7e86f8d3481b0c77de9a6d64cf778' '^6014e1c2bbd10033bb4782e6fe65ca9e43ce4a58'
+          git bundle verify "$RUNNER_TEMP/multica-sync.bundle"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: multica-sync-20261213
+          path: ${{ runner.temp }}/multica-sync.bundle
+          if-no-files-found: error
+  publish:
+    needs: prepare
+    if: github.repository == 'Tr0sT/multica' && github.ref == 'refs/heads/sync-worker/upstream-20261213-6014e1c'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 63289a25b9a7e86f8d3481b0c77de9a6d64cf778
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: multica-sync-20261213
+          path: ${{ runner.temp }}
+      - name: Publish only the new sync branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/multica-ai/multica.git 6014e1c2bbd10033bb4782e6fe65ca9e43ce4a58
+          git fetch "$RUNNER_TEMP/multica-sync.bundle" HEAD
+          candidate="$(git rev-parse FETCH_HEAD)"
+          git merge-base --is-ancestor 63289a25b9a7e86f8d3481b0c77de9a6d64cf778 "$candidate"
+          git merge-base --is-ancestor 6014e1c2bbd10033bb4782e6fe65ca9e43ce4a58 "$candidate"
+          test "$(git ls-remote origin refs/heads/sync/upstream-20261213-6014e1c | cut -f1)" = 63289a25b9a7e86f8d3481b0c77de9a6d64cf778
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = 63289a25b9a7e86f8d3481b0c77de9a6d64cf778
+          git diff --exit-code 63289a25b9a7e86f8d3481b0c77de9a6d64cf778 "$candidate" -- .github/workflows
+          git push origin "$candidate:refs/heads/sync/upstream-20261213-6014e1c"
+          echo "PUBLISHED_SHA=$candidate"
