@@ -23,7 +23,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: 266588ef7ac3f046368a6164d83dbacf13d9f5a1
+          ref: 696eb964c94309abec43a4861067326bb66656eb
           fetch-depth: 0
           persist-credentials: false
 
