@@ -123,3 +123,16 @@ func TestEveryKnownChannelHasADisplayName(t *testing.T) {
 		}
 	}
 }
+
+func TestForkPersistedChatSurfaces(t *testing.T) {
+	for _, ch := range []string{"", ChannelTypeFeishu, ChannelTypeWecom, ChannelTypeDingtalk, ChannelTypeTelegram, ChannelTypeWeixin, ChannelTypeMattermost} {
+		if !SurfacePersistsTranscript(ch) {
+			t.Errorf("persisted transcript not recognized for %q", ch)
+		}
+	}
+	for _, ch := range []string{ChannelTypeSlack, "unknown"} {
+		if SurfacePersistsTranscript(ch) {
+			t.Errorf("non-persisted transcript recognized for %q", ch)
+		}
+	}
+}

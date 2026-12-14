@@ -47,7 +47,9 @@ var clientRouteAllowList = map[string]struct{}{
 	"/api/issues/{id}/task-runs":      {},
 	"/api/issues/{id}/wakeups":        {},
 	"/api/issues/{id}/system-wakeups": {},
+	"/api/issues/{id}/environments":   {},
 	"/api/issues/table/rows":          {},
+	"/api/issue-wakeup-summaries":     {},
 }
 
 // ClientRouteAllowList returns the routes split by client on
@@ -139,6 +141,7 @@ func (m *HTTPMetrics) Middleware(next http.Handler) http.Handler {
 		// Presence only, so the label stays true/false.
 		taskBound := strconv.FormatBool(r.Header.Get("X-Task-ID") != "")
 
+		r = middleware.TrackQueryCancellation(r)
 		start := time.Now()
 		ww := chimw.NewWrapResponseWriter(w, r.ProtoMajor)
 		next.ServeHTTP(ww, r)
@@ -147,6 +150,7 @@ func (m *HTTPMetrics) Middleware(next http.Handler) http.Handler {
 		if status == 0 {
 			status = http.StatusOK
 		}
+		status = middleware.RecordedStatus(r, status)
 		route := routePattern(r)
 		statusLabel := strconv.Itoa(status)
 		labels := prometheus.Labels{
