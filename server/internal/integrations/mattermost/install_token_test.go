@@ -276,3 +276,24 @@ func TestMattermostTokenRestoreFencesConcurrentReinstallDB(t *testing.T) {
 		t.Fatalf("replacement token was changed: %v", err)
 	}
 }
+
+func TestMattermostVerifyAccountsPreflightDB(t *testing.T) {
+	fx, q, agent := mattermostDBFixture(t)
+	svc, p := mattermostInstallHarness(t, fx, q, agent)
+	verify := func(bot, user string) error {
+		return svc.VerifyAccounts(t.Context(), p.ServerURL, p.AccessToken, bot, []AllowedUser{{ID: user, Username: "alice"}})
+	}
+	if err := verify("bot-a", "aaaaaaaaaaaaaaaaaaaaaaaaaa"); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(verify("bot-b", ""), ErrCredentialsRejected) {
+		t.Fatal("accepted a different bot")
+	}
+	if !errors.Is(verify("bot-a", "bbbbbbbbbbbbbbbbbbbbbbbbbb"), ErrAllowedUsersUnverifiable) {
+		t.Fatal("granted access to a different account")
+	}
+	rows, err := svc.ListByWorkspace(t.Context(), p.WorkspaceID)
+	if err != nil || len(rows) != 0 {
+		t.Fatal("account preflight wrote an installation")
+	}
+}

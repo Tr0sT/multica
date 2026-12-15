@@ -1,0 +1,6 @@
+apiVersion: multica-declarative/v1alpha1
+secrets: omit
+runtimes:
+    studio:
+        name: Studio
+        provider: codex

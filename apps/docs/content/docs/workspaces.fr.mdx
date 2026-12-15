@@ -38,6 +38,14 @@ Le créateur devient automatiquement `owner`.
 Après un changement de préfixe des tâches, chaque tâche passe immédiatement au nouveau numéro (`MUL-5` devient `NEW-5`), mais les anciens numéros figurant dans les PR, les noms de branches et l'historique des discussions ne sont pas mis à jour.
 </Callout>
 
+## Transférer la configuration
+
+Dans **Paramètres → Général → Configuration de l’espace de travail**, les propriétaires et administrateurs peuvent exporter un ZIP [multica-declarative](https://github.com/Tr0sT/multica-declarative) contenant les agents, compétences et fichiers, équipes, projets et automatisations. TeamBridge et les secrets sont deux options distinctes. Protégez les archives complètes et vérifiez les textes et fichiers même si vous excluez les secrets.
+
+Par défaut, tous les espaces que vous possédez ou gérez sont exportés, même vides. Désactivez cette option pour l’espace actuel uniquement. Le fichier racine `multica.yaml` associe chaque dossier à l’ID d’un espace existant. L’importation vérifie les droits et les plans de chaque destination avant toute écriture. Une configuration sans association s’applique à l’espace actuel.
+
+Importez le ZIP contenant les manifestes et les répertoires de ressources (32 Mio compressés, 64 Mio décompressés, 4096 entrées maximum). Vérifiez la destination et les modifications avant de confirmer. Les noms doivent correspondre exactement. Les listes fournies peuvent remplacer fichiers, membres et déclencheurs. `secrets: omit` conserve les secrets existants. Utilisez `accessTokenFile` pour TeamBridge. Une annulation ou un échec de validation ne modifie rien. Après une erreur d’écriture, vérifiez le plan car certaines modifications peuvent être enregistrées.
+
 ## Changer d'espace de travail et le quitter
 
 Un même compte peut rejoindre plusieurs espaces de travail. Changer d'espace de travail change seulement ce que vous consultez ; les données ne bougent pas.

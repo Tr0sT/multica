@@ -6,6 +6,7 @@ import { I18nProvider } from "@multica/core/i18n/react";
 import enCommon from "../../locales/en/common.json";
 import enSettings from "../../locales/en/settings.json";
 
+const mockImportConfig = vi.hoisted(() => vi.fn());
 const mockUpdateWorkspace = vi.hoisted(() => vi.fn());
 const mockInvalidateQueries = vi.hoisted(() => vi.fn());
 const mockToastSuccess = vi.hoisted(() => vi.fn());
@@ -70,6 +71,7 @@ vi.mock("@multica/core/api", async (importOriginal) => {
     WORKSPACE_SUBSCRIPTION_ACTIVE_CODE: actual.WORKSPACE_SUBSCRIPTION_ACTIVE_CODE,
     api: {
       updateWorkspace: mockUpdateWorkspace,
+      importWorkspaceConfig: mockImportConfig,
       getBaseUrl: () => "http://127.0.0.1:8080",
     },
   };
@@ -299,12 +301,51 @@ describe("WorkspaceTab — automatic updates", () => {
     expect(screen.queryByTestId("private-projects") !== null).toBe(shown);
   });
 
+  it("previews the target and changes, allows cancellation, and applies only on confirmation", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const file = new File(["zip"], "release.zip", { type: "application/zip" });
+    mockImportConfig.mockResolvedValue({
+      review: "review",
+      targets: [
+        {
+          id: "workspace-1", name: "Test Workspace", slug: "test-workspace", omit_secrets: true,
+          changes: [{ name: "Review team", action: "create", kind: "squad", fields: [] }],
+        },
+        { id: "workspace-2", name: "Studio", slug: "studio", omit_secrets: false, changes: [] },
+      ],
+    });
+    render(<WorkspaceTab />, { wrapper: I18nWrapper });
+    const picker = screen.getByLabelText("Import");
+    await user.upload(picker, file);
+    expect(await screen.findByText("Import into Test Workspace (test-workspace)")).toBeInTheDocument();
+    expect(screen.getByText("Review team")).toBeInTheDocument();
+    expect(screen.getByText("Import into Studio (studio)")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(mockImportConfig).toHaveBeenCalledTimes(1);
+    expect(mockImportConfig).toHaveBeenCalledWith("workspace-1", file);
+    await user.upload(picker, file);
+    await user.click(await screen.findByRole("button", { name: "Apply changes (1)" }));
+    expect(mockImportConfig).toHaveBeenLastCalledWith("workspace-1", file, "review");
+    expect(mockToastSuccess).toHaveBeenCalled();
+  });
+
+  it("excludes secrets and TeamBridge by default", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(<WorkspaceTab />, { wrapper: I18nWrapper });
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    expect(screen.getByRole("switch", { name: "All workspaces I manage" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Include secrets" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Include TeamBridge" })).not.toBeChecked();
+  });
+
   it("shows regular members the values read-only, with who to ask", () => {
     membersRef.current = [
       { user_id: "user-1", role: "member" },
       { user_id: "user-2", role: "owner", name: "Grace Hopper" },
     ];
     render(<WorkspaceTab />, { wrapper: I18nWrapper });
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Import" })).not.toBeInTheDocument();
 
     expect(screen.getByRole("note")).toHaveTextContent("Ask Grace Hopper");
     expect(screen.queryByDisplayValue("Test Workspace")).toBeNull();

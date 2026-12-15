@@ -1,0 +1,10 @@
+name: Editor
+instructionsFile: AGENT.md
+skills:
+    - release-notes
+multica:
+    serviceTier: ""
+    conversationStarters: []
+    runtime: studio
+    maxConcurrentTasks: 1
+    permission: workspace

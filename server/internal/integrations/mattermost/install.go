@@ -172,21 +172,7 @@ func (s *InstallService) Register(ctx context.Context, p RegisterParams) (db.Cha
 		return db.ChannelInstallation{}, err
 	}
 
-	client := newRESTClient(serverURL, token, s.httpClient)
-	me, err := client.GetMe(ctx)
-	if err != nil {
-		return db.ChannelInstallation{}, fmt.Errorf("mattermost getMe: %w", classifyCredentialVerificationError(err))
-	}
-	if me.ID == "" {
-		return db.ChannelInstallation{}, fmt.Errorf("%w: response carried no user id", ErrCredentialsRejected)
-	}
-	if !me.IsBot {
-		return db.ChannelInstallation{}, ErrNotABotAccount
-	}
-	if me.Username == "" {
-		return db.ChannelInstallation{}, fmt.Errorf("%w: bot account has no username", ErrCredentialsRejected)
-	}
-	allowedUsers, err := client.resolveAllowedUsers(ctx, names, nil)
+	me, allowedUsers, err := s.verifyAccounts(ctx, serverURL, token, names)
 	if err != nil {
 		return db.ChannelInstallation{}, err
 	}
@@ -218,6 +204,69 @@ func (s *InstallService) Register(ctx context.Context, p RegisterParams) (db.Cha
 		appIDKey:    appID,
 		configJSON:  cfgJSON,
 	})
+}
+
+// VerifyAccounts checks a declarative install against the same server policy
+// and identities as Register, without saving a bot or granting access.
+func (s *InstallService) VerifyAccounts(ctx context.Context, rawURL, rawToken, botID string, expected []AllowedUser) error {
+	serverURL, err := s.policy.validate(rawURL)
+	if err != nil {
+		return err
+	}
+	token, err := validateAccessToken(rawToken)
+	if err != nil {
+		return err
+	}
+	names := make([]string, 0, len(expected))
+	for _, u := range expected {
+		names = append(names, u.Username)
+	}
+	if len(names) > 0 {
+		names, err = normalizeAllowedUsernames(AccessAllowlist, names)
+		if err != nil {
+			return err
+		}
+	}
+	me, users, err := s.verifyAccounts(ctx, serverURL, token, names)
+	if err != nil {
+		return err
+	}
+	if botID != "" && me.ID != botID {
+		return ErrCredentialsRejected
+	}
+	ids := make(map[string]string, len(users))
+	for _, u := range users {
+		ids[u.Username] = u.ID
+	}
+	for _, u := range expected {
+		if u.ID != "" && u.ID != ids[u.Username] {
+			return ErrAllowedUsersUnverifiable
+		}
+	}
+	return nil
+}
+
+func (s *InstallService) verifyAccounts(ctx context.Context, serverURL, token string, names []string) (User, []AllowedUser, error) {
+	client := newRESTClient(serverURL, token, s.httpClient)
+	me, err := client.GetMe(ctx)
+	if err != nil {
+		return User{}, nil, fmt.Errorf("mattermost getMe: %w", classifyCredentialVerificationError(err))
+	}
+	if me.ID == "" {
+		return User{}, nil, fmt.Errorf("%w: response carried no user id", ErrCredentialsRejected)
+	}
+	if !me.IsBot {
+		return User{}, nil, ErrNotABotAccount
+	}
+	if me.Username == "" {
+		return User{}, nil, fmt.Errorf("%w: bot account has no username", ErrCredentialsRejected)
+	}
+	allowedUsers, err := client.resolveAllowedUsers(ctx, names, nil)
+	if err != nil {
+		return User{}, nil, err
+	}
+
+	return me, allowedUsers, nil
 }
 
 // classifyCredentialVerificationError separates the server's authoritative

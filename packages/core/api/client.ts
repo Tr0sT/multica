@@ -693,6 +693,8 @@ import {
   EMPTY_JOIN_SHARE_LINK_RESPONSE,
   WorkspaceListItemSchema,
   WorkspacePinnedSchema,
+  WorkspaceConfigPlanSchema,
+  type WorkspaceConfigPlan,
   ListMcpCallLogsResponseSchema,
   McpOAuthGrantListSchema,
   type IssueView,
@@ -4172,6 +4174,36 @@ export class ApiClient {
       method: "POST",
       body: JSON.stringify(data),
     });
+  }
+
+  async exportWorkspaceConfig(
+    id: string,
+    options: { allWorkspaces: boolean; secrets: boolean; teambridge: boolean },
+  ): Promise<Blob> {
+    const params = new URLSearchParams({
+      scope: options.allWorkspaces ? "all" : "current",
+      secrets: options.secrets ? "include" : "omit",
+      teambridge: String(options.teambridge),
+    });
+    const res = await this.fetchRaw(`/api/workspaces/${id}/configuration/export?${params}`, { method: "POST" });
+    return res.blob();
+  }
+
+  async importWorkspaceConfig(id: string, file: File, review?: string): Promise<WorkspaceConfigPlan> {
+    const action = review === undefined ? "plan" : "apply";
+    const body = new FormData();
+    body.append("file", file);
+    if (review !== undefined) body.append("review", review);
+    const res = await this.fetchRaw(`/api/workspaces/${id}/configuration/${action}`, { method: "POST", body });
+    const plan = parseWithFallback<WorkspaceConfigPlan | null>(
+      await res.json(), WorkspaceConfigPlanSchema, null,
+      { endpoint: `POST /api/workspaces/{id}/configuration/${action}` },
+    );
+    if (!plan || plan.workspace_id !== id || plan.applied !== (review !== undefined) ||
+        (review !== undefined && plan.review !== review)) {
+      throw new Error("Could not verify the workspace configuration response.");
+    }
+    return plan;
   }
 
   async updateWorkspace(id: string, data: { name?: string; description?: string; context?: string; settings?: Record<string, unknown>; repos?: WorkspaceRepo[]; issue_prefix?: string; avatar_url?: string }): Promise<Workspace> {

@@ -1,0 +1,14 @@
+name: Daily release check
+descriptionFile: AUTOPILOT.md
+agent: Editor
+project: Product launch
+mode: create_issue
+status: paused
+subscribers: []
+collaborators: []
+triggers:
+    - id: 11111111-2222-4333-8444-666666666666
+      kind: schedule
+      enabled: true
+      cron: 0 9 * * *
+      timezone: UTC

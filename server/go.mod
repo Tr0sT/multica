@@ -43,7 +43,10 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 )
 
+require github.com/Tr0sT/multica-declarative v0.0.0-20261215030654-bf0ea635cbc5 // indirect
+
 require (
+	github.com/Tr0sT/multica-declarative/embedded v0.0.0
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.20 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.0 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.3 // indirect
@@ -81,3 +84,5 @@ require (
 )
 
 tool golang.org/x/vuln/cmd/govulncheck
+
+replace github.com/Tr0sT/multica-declarative/embedded => ./declarative

@@ -38,6 +38,14 @@ The creator automatically becomes an `owner`.
 After the issue prefix changes, every issue immediately switches to the new number (`MUL-5` becomes `NEW-5`), but the old numbers in PRs, branch names, and chat history do not update.
 </Callout>
 
+## Transfer configuration
+
+In **Settings → General → Workspace configuration**, an owner or admin can export a [multica-declarative](https://github.com/Tr0sT/multica-declarative) ZIP. It contains agents, skills and their files, squads, projects and autopilots. TeamBridge and secrets are separate opt-ins. Protect full snapshots like passwords. Check free text and files for embedded credentials even with secrets omitted.
+
+Export includes all workspaces you own or administer by default, even empty ones. Turn off **All workspaces I manage** for the current workspace only. A set has a root `multica.yaml` that binds each folder to an existing workspace ID. Import checks access and plans every target before the first write. A single unbound snapshot applies to the current workspace.
+
+To import, select the ZIP with its manifests and resource directories (32 MiB compressed, 64 MiB extracted, up to 4096 entries). Review the destination and changes before applying. Exact names match existing resources. Declared child lists can replace files, members and triggers. With `secrets: omit`, existing secret settings stay intact. For TeamBridge tokens use `accessTokenFile`. Validation and cancellation leave the workspace unchanged. If a write fails, review the plan again because earlier changes can remain.
+
 ## Switch and leave
 
 One account can join multiple workspaces. Switching only changes what you are currently viewing; it moves no data.

@@ -1,0 +1,13 @@
+name: Product launch
+descriptionFile: PROJECT.md
+status: planned
+priority: none
+lead:
+    type: agent
+    agent: Editor
+resources:
+    - id: 11111111-2222-4333-8444-555555555555
+      type: github_repo
+      ref:
+        url: https://github.com/example/launch
+      position: 0

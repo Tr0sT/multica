@@ -5725,6 +5725,26 @@ export const WorkspaceListItemSchema = z.object({
   pinned_at: z.iso.datetime({ offset: true }).nullable().optional().catch(null).default(null),
 }).loose();
 
+export const WorkspaceConfigPlanSchema = z.object({
+  workspace_id: z.string().min(1),
+  applied: z.boolean(),
+  review: z.string().min(1),
+  targets: z.array(z.object({
+    id: z.string().min(1),
+    name: z.string(),
+    slug: z.string().min(1),
+    omit_secrets: z.boolean(),
+    changes: z.array(z.object({
+      kind: z.string(),
+      name: z.string(),
+      action: z.enum(["create", "update", "noop"]),
+      fields: z.array(z.string()).default([]),
+    })),
+  })).min(1),
+});
+
+export type WorkspaceConfigPlan = z.infer<typeof WorkspaceConfigPlanSchema>;
+
 export const WorkspacePinnedSchema = z.object({
   pinned_at: z.iso.datetime({ offset: true }).nullable().catch(null),
 });

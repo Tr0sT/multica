@@ -14,7 +14,7 @@
   src = source;
   modRoot = "server";
   subPackages = [ "cmd/multica" ];
-  vendorHash = "sha256-W3bHgeD4Q1p5X7XZmOAq4FyrtJF3684EmJV9ZaFnZxE=";
+  vendorHash = "sha256-f4E/7CFXkWPBWyeC5JwV9JU9OWHHlvc6y9r4miaL1qE=";
 
   env.CGO_ENABLED = 0;
   ldflags = [

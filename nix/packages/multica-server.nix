@@ -12,7 +12,7 @@
   inherit version;
   src = source;
   modRoot = "server";
-  vendorHash = "sha256-W3bHgeD4Q1p5X7XZmOAq4FyrtJF3684EmJV9ZaFnZxE=";
+  vendorHash = "sha256-f4E/7CFXkWPBWyeC5JwV9JU9OWHHlvc6y9r4miaL1qE=";
 
   subPackages = [
     "cmd/server"

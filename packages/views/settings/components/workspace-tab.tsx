@@ -47,6 +47,7 @@ import type { Workspace } from "@multica/core/types";
 import { AvatarUploadControl } from "../../common/avatar-upload-control";
 import { useNavigation } from "../../navigation";
 import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
+import { WorkspaceConfigSection } from "./workspace-config-section";
 import { PrivateProjectsSection } from "./private-projects-section";
 import { useT } from "../../i18n";
 import {
@@ -489,6 +490,10 @@ export function WorkspaceTab() {
           </SettingsRow>
         </SettingsCard>
       </SettingsSection>
+
+      {membersFetched && canManageWorkspace ? (
+        <WorkspaceConfigSection key={workspace.id} workspace={workspace} />
+      ) : null}
 
       {membersFetched && isOwner ? <PrivateProjectsSection /> : null}
 

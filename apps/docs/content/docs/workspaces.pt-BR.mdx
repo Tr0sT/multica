@@ -38,6 +38,14 @@ Quem cria o espaço de trabalho se torna automaticamente um `owner` (Proprietár
 Depois que o prefixo de tarefas muda, todas as tarefas passam imediatamente a usar o novo número (`MUL-5` vira `NEW-5`), mas os números antigos em PRs, nomes de branches e histórico de chat não são atualizados.
 </Callout>
 
+## Transferir configuração
+
+Em **Configurações → Geral → Configuração do espaço de trabalho**, proprietários e administradores podem exportar um ZIP [multica-declarative](https://github.com/Tr0sT/multica-declarative) com agentes, habilidades e seus arquivos, equipes, projetos e automações. TeamBridge e segredos são opções separadas. Proteja os arquivos completos e verifique textos e arquivos mesmo ao omitir segredos.
+
+Por padrão, a exportação inclui todos os espaços que você possui ou administra, mesmo vazios. Desative essa opção para exportar apenas o atual. O `multica.yaml` raiz vincula cada pasta ao ID de um espaço existente. A importação verifica as permissões e os planos de todos os destinos antes de gravar. Uma configuração sem vínculo se aplica ao espaço atual.
+
+Importe o ZIP com os manifestos e pastas de recursos (32 MiB compactados, 64 MiB extraídos, até 4096 entradas). Confira o destino e as alterações antes de confirmar. Os nomes devem coincidir exatamente. As listas declaradas podem substituir arquivos, membros e gatilhos. `secrets: omit` preserva os segredos existentes. Use `accessTokenFile` para o TeamBridge. Cancelar ou falhar na validação não altera o espaço. Se a gravação falhar, revise o plano porque algumas alterações podem ter sido salvas.
+
 ## Alternar e sair
 
 Uma mesma conta pode participar de vários espaços de trabalho. Alternar entre eles muda apenas o que você está visualizando no momento; nenhum dado é movido.
