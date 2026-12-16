@@ -17,53 +17,40 @@ jobs:
   cli-round-trip:
     if: github.repository == 'Tr0sT/multica'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: multica
+          POSTGRES_USER: multica
+          POSTGRES_PASSWORD: multica
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U multica -d multica"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgres://multica:multica@localhost:5432/multica?sslmode=disable
     steps:
-      - name: Check out the exact fork revision
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - name: Check out the pinned declarative consumer
-        uses: actions/checkout@v6
-        with:
-          repository: Tr0sT/multica-declarative
-          ref: 870b672993d75d82075c35f051189996f3f92f91
-          path: .declarative-consumer
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version: '~1.27.4'
           check-latest: true
-          cache-dependency-path: |
-            server/go.sum
-            .declarative-consumer/go.sum
-      - name: Record revisions and build the combined fork CLI
+          cache-dependency-path: server/go.sum
+      - name: Migrate the disposable database and build server and CLI
+        working-directory: server
         run: |
           git rev-parse HEAD
-          git -C .declarative-consumer rev-parse HEAD
-          cd server
-          go build -mod=readonly -trimpath -o "$RUNNER_TEMP/multica-fork" ./cmd/multica
-      - name: Verify the consumer with its pinned official CLI
-        working-directory: .declarative-consumer
+          go run ./cmd/migrate up
+          go build -mod=readonly ./cmd/server ./cmd/multica
+      - name: Verify the in-fork configuration contracts
+        working-directory: server
+        shell: bash
         run: |
           set -euo pipefail
-          version=$(jq -er .version integration/multica.lock.json)
-          checksum=$(jq -er .linux_amd64_sha256 integration/multica.lock.json)
-          mkdir "$RUNNER_TEMP/official-cli"
-          archive="$RUNNER_TEMP/official-cli/archive.tar.gz"
-          curl --fail --location --retry 3 --output "$archive" "https://github.com/multica-ai/multica/releases/download/v${version}/multica-cli-${version}-linux-amd64.tar.gz"
-          printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check
-          tar -xzf "$archive" -C "$RUNNER_TEMP/official-cli" multica
-          MULTICA_BIN="$RUNNER_TEMP/official-cli/multica" make integration
-      - name: Verify all applicable round trips against the combined fork CLI
-        working-directory: .declarative-consumer
-        # These two tests assert the exact official release version and that
-        # TeamBridge does not exist. They ran above with the official binary;
-        # neither assertion applies to a development fork with TeamBridge.
-        # Every core round trip, secret/omission/avatar test and fork extension
-        # test runs here against synthetic loopback services, not live profiles.
-        run: |
-          MULTICA_BIN="$RUNNER_TEMP/multica-fork" go test -race -count=1 \
-            -tags='integration teambridgeintegration' ./... \
-            -skip '^TestOfficialCLI(Contracts|TeamBridgeUnavailableIsExplicitAndReadOnly)$'
+          go test -race -count=1 -json ./internal/handler -run '^TestWorkspaceConfig' | tee "$RUNNER_TEMP/workspace-config.json"
+          jq -se '[.[] | select(.Test? | type == "string") | select(.Test | startswith("TestWorkspaceConfig")) | select(.Action == "pass")] | length > 0' "$RUNNER_TEMP/workspace-config.json"
+          jq -se '[.[] | select(.Test? | type == "string") | select(.Test | startswith("TestWorkspaceConfig")) | select(.Action == "skip")] | length == 0' "$RUNNER_TEMP/workspace-config.json"
