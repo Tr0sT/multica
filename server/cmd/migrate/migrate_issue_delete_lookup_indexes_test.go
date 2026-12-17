@@ -47,6 +47,8 @@ func TestIssueDeleteLookupIndexesMigrationAndPlans(t *testing.T) {
 		`CREATE TABLE issue_wakeup (id UUID PRIMARY KEY, issue_id UUID NOT NULL)`,
 		`CREATE TABLE issue_wakeup_receipt (wakeup_id UUID NOT NULL)`,
 		`CREATE TABLE issue_blocker (workspace_id UUID NOT NULL, issue_id UUID NOT NULL, blocker_issue_id UUID NOT NULL)`,
+		// The fork also clears marketplace snapshots for the deleted issue.
+		`CREATE TABLE agent_plugin_snapshot (workspace_id UUID NOT NULL, context_key TEXT NOT NULL)`,
 	}
 	for _, table := range []string{
 		"issue_vcs_pull_request", "issue_pr_automation", "issue_pull_request_exclusion",
@@ -62,6 +64,7 @@ func TestIssueDeleteLookupIndexesMigrationAndPlans(t *testing.T) {
 	// except every 20th, as legacy rows do.
 	statements = append(statements,
 		`INSERT INTO issue SELECT md5('issue-' || i)::uuid, md5('ws-' || i % 20)::uuid FROM generate_series(1, 2000) i`,
+		`INSERT INTO agent_plugin_snapshot SELECT workspace_id, 'issue:' || id::text FROM issue`,
 		`INSERT INTO comment SELECT md5('comment-' || i || '-' || c)::uuid, md5('issue-' || i)::uuid
 		 FROM generate_series(1, 2000) i, generate_series(1, 5) c`,
 		`INSERT INTO attachment (issue_id, url)
@@ -203,6 +206,7 @@ func TestIssueDeleteLookupIndexesMigrationAndPlans(t *testing.T) {
 			"task_supplement":            "issue_id = $1",
 			"issue_unread":               "issue_id = $1",
 			"issue_child_event":          "parent_id = $1 OR child_id = $1",
+			"agent_plugin_snapshot":      "context_key = 'issue:' || $1::uuid::text",
 		} {
 			var own, total int
 			if err := pool.QueryRow(ctx,
