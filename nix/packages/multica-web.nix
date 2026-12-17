@@ -24,7 +24,7 @@ stdenv.mkDerivation (finalAttrs: {
     pnpm = pnpm_10;
     fetcherVersion = 4;
     pnpmWorkspaces = [ "@multica/web..." ];
-    hash = "sha256-d2FoLmnR9OanAXa6dwx24N20F7AQDSquQpEj/m17fL4=";
+    hash = "sha256-NGMS6+6SYyQOFltyai5Pxjty2h+J/9fEHgukofU51Vw=";
   };
 
   nativeBuildInputs = [

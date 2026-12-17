@@ -59,7 +59,10 @@ test("Mattermost keeps its full connection form in the shared Channels dialog", 
     await page.addInitScript((token) => localStorage.setItem("multica_token", token), login.token);
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`/${workspace.slug}/agents/${agentId}?view=channels`);
-    await page.getByRole("button", { name: "Add messaging channel", exact: true }).first().click();
+    await page
+      .locator("#messaging-channels")
+      .getByRole("button", { name: "Add", exact: true })
+      .click();
     await page.getByRole("button", { name: "Mattermost", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(1);
     await expect(page.getByRole("combobox", { name: "History sent to agent" })).toBeVisible();
