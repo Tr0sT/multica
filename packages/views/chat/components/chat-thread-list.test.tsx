@@ -144,7 +144,7 @@ it("names Mattermost participants and hides mutation actions for another member'
   fireEvent.contextMenu(screen.getByText(/@alice\.example/), { clientX: 30, clientY: 90 });
   expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   expect(screen.queryByRole("menuitem", { name: enChat.header.rename })).not.toBeInTheDocument();
-  fireEvent.doubleClick(screen.getByText("Chat foreign"));
+  fireEvent.doubleClick(screen.getByTitle(/Chat foreign$/));
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
 });
 describe("ChatThreadList windowing", () => {
