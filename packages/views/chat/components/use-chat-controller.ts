@@ -19,6 +19,7 @@ import {
   useAgentPresenceDetail,
   useWorkspaceAgentAvailability,
 } from "@multica/core/agents";
+import { isSlashPickableSkill } from "@multica/core/agents/slash-skills";
 import {
   chatSessionsOptions,
   chatMessagesPageOptions,
@@ -396,9 +397,7 @@ export function useChatController(opts?: { isActive?: boolean; creatorId?: strin
       ? sessionAgent
       : null
     : activeAgent;
-  const slashSkills = (slashSkillAgent?.skills ?? []).filter(
-    (skill) => skill.enabled !== false,
-  );
+  const slashSkills = (slashSkillAgent?.skills ?? []).filter(isSlashPickableSkill);
 
   const agentAvailability = useWorkspaceAgentAvailability();
   const noAgent = agentAvailability === "none";
