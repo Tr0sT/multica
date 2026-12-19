@@ -35,8 +35,8 @@ import (
 // into the resolved server map on all three channels. Without that, a green test
 // could equally mean "the wrapper's own block happened to win".
 //
-// The OpenClaw config compatibility smoke workflow keeps those three moving
-// channels under scheduled and manually dispatched coverage.
+// The OpenClaw config compatibility smoke workflow covers all three channels
+// weekly upstream and on manual dispatch in this fork.
 //
 // realOpenclawBin — the opt-in gate and binary lookup — is shared with
 // openclaw_real_integration_test.go.

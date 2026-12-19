@@ -145,12 +145,13 @@ snapshot. When a new endpoint is called, add it to `OPERATIONS` in
 `node scripts/composio-spec.mjs update` and review the diff.
 
 The snapshot is frozen, so the fakes keep passing when Composio changes the
-live API. `.github/workflows/composio-spec-drift.yml` (daily, or run it by hand
-from the Actions tab) regenerates the snapshot from the live spec. When it
-differs, the job fails with the snapshot diff and the results of the Node and
-Go tests above, run against the new snapshot, in its summary; the regenerated
-`openapi-v3.1.json` is attached as an artifact. A failed fetch only warns, so
-a Composio outage does not raise a false alarm. It is not part of PR CI.
+live API. Upstream runs `.github/workflows/composio-spec-drift.yml` daily.
+In this fork, use **Run workflow** in the Actions tab to regenerate the snapshot
+from the live spec. If it differs, the job fails. Its summary shows the diff
+and the results of running the Node and Go tests against the new snapshot.
+The job attaches the regenerated `openapi-v3.1.json` as an artifact. Temporary
+fetch failures raise a warning. A missing spec (HTTP 404 or 410) fails the job.
+This live check runs separately from PR CI.
 
 ## Design notes
 

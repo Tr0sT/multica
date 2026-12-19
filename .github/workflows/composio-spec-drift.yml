@@ -8,9 +8,8 @@ name: Composio spec drift
 # Deliberately not part of ci.yml: an outage at Composio must not block merges.
 
 on:
+  # Upstream monitors the live API daily. Keep this fork opt-in.
   workflow_dispatch:
-  schedule:
-    - cron: "41 3 * * *"
 
 permissions:
   contents: read
