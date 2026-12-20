@@ -164,5 +164,9 @@
     "confirm_warning": "Continuez uniquement si ce compte Mattermost vous appartient et si vous avez demandé ce lien. La personne qui contrôle ce compte pourra agir en votre nom dans cet espace de travail.",
     "confirm": "Associer le compte",
     "cancel": "Annuler"
+  },
+  "date_input": {
+    "placeholder": "Essayez fri, in 2 weeks, dec 25...",
+    "invalid": "Indiquez une date comme fri, in 2 weeks ou dec 25."
   }
 }

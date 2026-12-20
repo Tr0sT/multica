@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/multica-ai/multica/server/internal/middleware"
+	"github.com/multica-ai/multica/server/internal/testutil"
 	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 )
@@ -761,7 +762,8 @@ func TestListChatMessagesPage_RejectsInvalidLimit(t *testing.T) {
 // chat session prunes BOTH its channel_chat_session_binding and its
 // channel_outbound_card_message rows in the same tx that deletes the session row.
 // Both are keyed by chat_session_id with no FK and no reaper, so a miss leaves a
-// permanent orphan (Elon's follow-up on #4810).
+// permanent orphan (Elon's follow-up on #4810). It also verifies that only
+// the deleted session's managed marketplace snapshot is removed.
 func TestDeleteChatSession_PrunesChannelRows(t *testing.T) {
 	agentID := createHandlerTestAgent(t, "ChatDeleteBindingAgent", []byte("[]"))
 	sessionID := createHandlerTestChatSession(t, agentID)
@@ -808,6 +810,14 @@ VALUES ($1, 'feishu', $2, $3, 'final')
 		t.Fatalf("insert channel_outbound_card_message: %v", err)
 	}
 
+	otherSessionID := createHandlerTestChatSession(t, agentID)
+	for _, id := range []string{sessionID, otherSessionID} {
+		key := "chat:" + id
+		dbfx.InsertNoID(t, "agent_plugin_snapshot", testutil.Cols{
+			"workspace_id": testWorkspaceID, "agent_id": agentID, "context_key": key, "configured": true,
+		}, "agent_id=$1 AND context_key=$2", agentID, key)
+	}
+
 	req := httptest.NewRequest(http.MethodDelete, "/api/chat/sessions/"+sessionID, nil)
 	req.Header.Set("X-User-ID", testUserID)
 	req = withURLParam(req, "sessionId", sessionID)
@@ -817,6 +827,17 @@ VALUES ($1, 'feishu', $2, $3, 'final')
 
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("DeleteChatSession: expected 204, got %d: %s", w.Code, w.Body.String())
+	}
+
+	for _, tc := range []struct {
+		id   string
+		want bool
+	}{{sessionID, false}, {otherSessionID, true}} {
+		var exists bool
+		dbfx.QueryRow(t, "SELECT EXISTS (SELECT 1 FROM agent_plugin_snapshot WHERE agent_id=$1 AND context_key=$2)", agentID, "chat:"+tc.id).Scan(&exists)
+		if exists != tc.want {
+			t.Fatalf("snapshot for session %s exists = %v, want %v", tc.id, exists, tc.want)
+		}
 	}
 
 	var bindingExists bool
