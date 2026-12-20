@@ -164,5 +164,9 @@
     "confirm_warning": "Continue apenas se esta for sua conta do Mattermost e você tiver solicitado este link. Quem controla essa conta pode agir em seu nome neste workspace.",
     "confirm": "Vincular conta",
     "cancel": "Cancelar"
+  },
+  "date_input": {
+    "placeholder": "Tente fri, in 2 weeks, dec 25...",
+    "invalid": "Informe uma data como fri, in 2 weeks ou dec 25."
   }
 }

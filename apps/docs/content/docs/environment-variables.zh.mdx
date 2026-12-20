@@ -250,7 +250,7 @@ collab 只能运行单个实例：每篇打开的文档状态都保存在该进�
 | Mattermost | `MULTICA_MATTERMOST_SECRET_KEY` | base64 编码的 32 字节机器人访问令牌加密密钥 |
 | Mattermost | `MULTICA_MATTERMOST_ALLOWED_SERVERS` | 运维人员批准的完整 HTTPS 基础地址，以逗号分隔，必填 |
 | 自托管 Git | `MULTICA_VCS_INTEGRATION_ENABLED` | Forgejo/Gitea/GitLab 集成开关，compose 默认开启 |
-| 自托管 Git | `MULTICA_VCS_SECRET_KEY` | base64 编码的 32 字节加密密钥（`openssl rand -base64 32`）；未配置时该功能整体不可用 |
+| 自托管 Git | `MULTICA_VCS_SECRET_KEY` | [Git 连接](/vcs-integration)和 Webhook 使用的 32 字节密钥，以 Base64 编码（`openssl rand -base64 32`）。缺少有效密钥时，集成入口仍可显示，但**连接**按钮不可用。 |
 | 密钥轮换 | `MULTICA_<NAME>_SECRET_KEY_PREVIOUS` | 可选的旧版 base64 编码 32 字节密钥，用于不停机轮换 `MULTICA_<NAME>_SECRET_KEY`（支持 `LARK`、`SLACK`、`DINGTALK`、`WECOM`、`WEIXIN`、`TELEGRAM`、`VCS`）。服务端使用新密钥加密，并同时解密新旧两把密钥的密文 |
 | 插件 | `MULTICA_PLUGIN_SECRET_KEY` | base64 编码的 32 字节密钥，用于加密已存 secret 和 surface 启动 URL |
 | 插件 | `MULTICA_PLUGIN_SURFACE_ORIGIN` | 路由到后端的独立无 Cookie 浏览器 origin；必须不同于 app/API origin，并保留 `Host` |
