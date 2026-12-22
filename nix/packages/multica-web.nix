@@ -24,7 +24,7 @@ stdenv.mkDerivation (finalAttrs: {
     pnpm = pnpm_10;
     fetcherVersion = 4;
     pnpmWorkspaces = [ "@multica/web..." ];
-    hash = "sha256-CdsCT2UWpSY8X9l8XvU7CnIH4hvWT38kqGeEF0XJ+c4=";
+    hash = "sha256-u7uBvKhw0vBo/KXDw1gJGJdmyNoAbdpyWw69CWJibIQ=";
   };
 
   nativeBuildInputs = [
@@ -81,6 +81,8 @@ stdenv.mkDerivation (finalAttrs: {
 
   buildPhase = ''
     runHook preBuild
+    # The combined workspace exceeds Node's default heap during Next's type check.
+    export NODE_OPTIONS="--max-old-space-size=4096''${NODE_OPTIONS:+ $NODE_OPTIONS}"
     pnpm --filter @multica/web build
     runHook postBuild
   '';

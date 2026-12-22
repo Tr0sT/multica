@@ -83,7 +83,7 @@ func TestSendChatMessage_FirstMessageTitlesUntitledSession(t *testing.T) {
 		t.Fatalf("decode create response: %v", err)
 	}
 	t.Cleanup(func() {
-		testPool.Exec(context.Background(), `DELETE FROM chat_session WHERE id = $1`, created.ID)
+		testPool.Exec(context.Background(), testutil.DeleteChatSessionByID, created.ID)
 	})
 	if created.Title != "" {
 		t.Fatalf("session created without a title got %q", created.Title)
