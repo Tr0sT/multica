@@ -15,6 +15,7 @@ const captured = vi.hoisted(() => ({
 
 vi.mock("@multica/core/chat/mutations", () => ({
   useRegenerateChatQuickActions: () => ({ mutateAsync: vi.fn() }),
+  useRetryChatWakeup: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock("@multica/core/chat/use-quick-actions-pending-timeout", () => ({
   useQuickActionsPendingTimeout: () => {},
@@ -203,6 +204,22 @@ describe("ChatConversationBody", () => {
     expect(captured.imageReplyAgent).toBeNull();
     expect((captured.chatMessageListProps?.queue as Record<string, unknown> | undefined)?.sendNowDisabled).toBe(true);
     expect(captured.chatInputProps?.agentAccessRevoked).toBe(true);
+  });
+
+  it("does not offer retry or new-chat actions on another member's inspected transcript", () => {
+    const conv = makeConversation({ isReadOnly: true, canSend: false });
+    renderStage(conv, {
+      inspectionMode: true,
+      onNewChat: vi.fn(),
+      onRetryProjectCheckin: vi.fn(),
+    });
+
+    expect(screen.getByTestId("message-list")).toBeInTheDocument();
+    expect(screen.queryByTestId("chat-input")).not.toBeInTheDocument();
+    expect(captured.chatMessageListProps?.hideWakeupCards).toBe(true);
+    for (const action of ["onRetryWakeup", "onRetryProjectCheckin", "onNewChat", "agentId", "onResendMessage", "queue"]) {
+      expect(captured.chatMessageListProps?.[action]).toBeUndefined();
+    }
   });
 
   it("supports floating Chat unmountMessagesWhenInactive and enables ImageReplyContext while open", () => {

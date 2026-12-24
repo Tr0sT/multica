@@ -47,6 +47,7 @@ import type {
   ChatMessagesPage,
   ChatPendingTask,
   ChatQueuedTask,
+  ChatQuotedMessage,
   ChatSendOptions,
   ChatWakeup,
 } from "@multica/core/types";
@@ -237,6 +238,7 @@ export function seedAcceptedPendingTask(
     created_at: string;
     message_id: string;
     content: string;
+    quoted_message?: ChatQuotedMessage;
     supports_queue?: boolean;
     queued?: boolean;
     queue_after_task_id?: string;
@@ -251,6 +253,7 @@ export function seedAcceptedPendingTask(
         created_at: task.created_at,
         message_id: task.message_id,
         content: task.content,
+        quoted_message: task.quoted_message,
         queue_after_task_id: task.queue_after_task_id,
       }, task.queued);
       if (task.supports_queue === true || old?.supports_queue === true) {
@@ -276,6 +279,7 @@ export interface ChatCommitInputOptions {
 export interface SendAcceptedContext {
   sessionId: string;
   sentFromSessionId: string | null;
+  agentId: string;
   stillInSourceWorkspace: boolean;
   commitInput?: (options?: ChatCommitInputOptions) => void;
 }
@@ -581,6 +585,7 @@ export function useChatConversationCore(options: UseChatConversationCoreOptions)
       created_at: entry.createdAt,
       message_id: entry.id,
       content: entry.message.content,
+      quoted_message: entry.message.quoted_message,
       queue_after_task_id: entry.queueAfterTaskId,
     }));
   }, [currentSessionKey, optimisticEntries]);
@@ -838,6 +843,7 @@ export function useChatConversationCore(options: UseChatConversationCoreOptions)
                   chat_session_id: sessionId,
                   content: restored.content,
                   attachments: restored.attachments,
+                  quoted_message: restored.quoted_message,
                 },
               }
             : current,
@@ -1151,6 +1157,7 @@ export function useChatConversationCore(options: UseChatConversationCoreOptions)
           task_id: null,
           created_at: optimisticCreatedAt,
           attachments: draftAttachments,
+          quoted_message: sendOptions?.quotedMessage,
         },
       };
       updateOptimisticEntries((prev) => [...prev, optimisticEntry]);
@@ -1261,7 +1268,9 @@ export function useChatConversationCore(options: UseChatConversationCoreOptions)
                 ? t(($) => $.input.runtime_required_toast)
                 : reason === "runtime_access_denied"
                   ? t(($) => $.input.runtime_access_denied_toast)
-                  : t(($) => $.input.send_failed_toast),
+                  : reason === "quoted_message_unavailable"
+                    ? t(($) => $.quote.send_failed_toast)
+                    : t(($) => $.input.send_failed_toast),
           );
           return false;
         }
@@ -1287,6 +1296,7 @@ export function useChatConversationCore(options: UseChatConversationCoreOptions)
               created_at: result.created_at,
               message_id: result.message_id,
               content: finalContent,
+              quoted_message: sendOptions?.quotedMessage,
               supports_queue: result.supports_queue,
               queued: result.queued,
               queue_after_task_id: result.queue_after_task_id,
@@ -1305,6 +1315,7 @@ export function useChatConversationCore(options: UseChatConversationCoreOptions)
           task_id: result.message_task_id ?? result.task_id,
           created_at: result.message_created_at ?? result.created_at,
           attachments: draftAttachments,
+          quoted_message: sendOptions?.quotedMessage,
         };
         if (result.steered === true) {
           markSteeredMessageId(result.message_id);
@@ -1316,6 +1327,7 @@ export function useChatConversationCore(options: UseChatConversationCoreOptions)
             created_at: result.created_at,
             message_id: result.message_id,
             content: finalContent,
+            quoted_message: sendOptions?.quotedMessage,
             supports_queue: result.supports_queue,
             queued: result.queued,
             queue_after_task_id: result.queue_after_task_id,
@@ -1329,6 +1341,7 @@ export function useChatConversationCore(options: UseChatConversationCoreOptions)
           onSendAccepted({
             sessionId: targetSessionId,
             sentFromSessionId: sessionId,
+            agentId: agent.id,
             stillInSourceWorkspace,
             commitInput,
           });

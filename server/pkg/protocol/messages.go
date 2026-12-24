@@ -405,6 +405,21 @@ type ChatMessagePayload struct {
 	Content       string `json:"content"`
 	TaskID        string `json:"task_id,omitempty"`
 	CreatedAt     string `json:"created_at"`
+	// QuotedMessage previews the earlier message this one replies to.
+	QuotedMessage *ChatQuotedMessage `json:"quoted_message,omitempty"`
+}
+
+// ChatQuotedMessage previews the message a chat message replies to, so a
+// client can draw the quote without having loaded the original.
+type ChatQuotedMessage struct {
+	ID   string `json:"id"`
+	Role string `json:"role,omitempty"`
+	// Content is the start of the original's Markdown.
+	Content string `json:"content,omitempty"`
+	// AttachmentName is the original's first file, for messages without text.
+	AttachmentName string `json:"attachment_name,omitempty"`
+	// Unavailable marks an original that no longer exists.
+	Unavailable bool `json:"unavailable,omitempty"`
 }
 
 // Chat message kinds (chat_message.message_kind). Additive: unknown values
@@ -431,9 +446,17 @@ const (
 	// divider naming the wakeup (wakeup_id) instead of the text.
 	ChatMessageKindWakeup = "wakeup"
 	// ChatMessageKindProjectNotice marks a lightweight server-authored notice
-	// inside a Project main chat (e.g. Lead Agent hot-swap or passive flowback
-	// notice when the hourly circuit breaker is tripped).
+	// inside a Project main chat (e.g. Lead Agent hot-swap, context rollover
+	// divider, or passive flowback notice when the hourly circuit breaker is
+	// tripped).
 	ChatMessageKindProjectNotice = "project_notice"
+	// ChatContextCompactedNoticeText is the canonical English body written on
+	// a project_notice row when a long chat session rolls over to a fresh
+	// underlying model session (auto idle rollover or manual organize-context).
+	// Updated clients localize this canonical notice into a subtle hairline
+	// divider, while older web/desktop/mobile clients still render it cleanly
+	// as a centered project_notice without schema breakage (MUL-11913).
+	ChatContextCompactedNoticeText = "Earlier context organized"
 	// ChatMessageKindProjectKickoff is the server-authored, hidden first-turn
 	// trigger for a Project Lead Agent's proactive opening greeting. Filtered out
 	// of user-facing APIs and clients while kept in ListChatInputMessages so the
