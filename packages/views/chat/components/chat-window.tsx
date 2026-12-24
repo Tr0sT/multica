@@ -148,7 +148,7 @@ export function ChatWindow() {
     "absolute z-50 flex flex-col overflow-hidden bg-surface-raised @container",
     isMobile
       ? "inset-x-0"
-      : "rounded-xl shadow-floating ring-1 ring-floating-border",
+      : "rounded-2xl shadow-floating ring-1 ring-floating-border",
   );
   // Soft keyboards shrink only the *visual* viewport — the layout viewport
   // (and this panel's bottom-anchored parent) keeps its full height, so
@@ -254,7 +254,7 @@ export function ChatWindow() {
     >
       {!isMobile && <ChatResizeHandles onDragStart={startDrag} />}
       {/* Header — ⊕ new + session dropdown | window tools */}
-      <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
         <div className="flex items-center gap-1 min-w-0">
           <Tooltip>
             <TooltipTrigger
@@ -347,6 +347,7 @@ export function ChatWindow() {
         conversation={c.conversation}
         unmountMessagesWhenInactive
         showMinimap={false}
+        onNewChat={c.handleNewChat}
         onMessagesReady={markContentReady}
         extraFocusRequest={openFocusRequest}
         inputHidden={!isOpen}
@@ -357,6 +358,7 @@ export function ChatWindow() {
             onPickPrompt={c.sendConversationStarter}
           />
         }
+        hideActiveWakeupCards
         beforeQueueSlot={
           <CollapsibleSlot slotKey="chat-wakeup-slot" visible={hasActiveWakeup}>
             <ChatWakeupStrip sessionId={activeSessionId} wakeups={c.wakeups} />
@@ -789,7 +791,6 @@ function SessionDropdown({
           isConfirmingAction && "bg-destructive/5 hover:bg-destructive/5",
         )}
       >
-        {isCurrent && <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-brand" />}
         {agent ? (
           <ActorAvatar
             actorType="agent"
