@@ -40,7 +40,7 @@ After the issue prefix changes, every issue immediately switches to the new numb
 
 ## Transfer configuration
 
-In **Settings → General → Workspace configuration**, an owner or admin can export a [multica-declarative](https://github.com/Tr0sT/multica-declarative) ZIP. It contains agents, skills and their files, squads, projects and autopilots. TeamBridge and secrets are separate opt-ins. Protect full snapshots like passwords. Check free text and files for embedded credentials even with secrets omitted.
+In **Settings → General → Workspace configuration**, an owner or admin can export a `multica-declarative` ZIP. It contains agents, skills and their files, squads, projects and autopilots. TeamBridge and secrets are separate opt-ins. Protect full snapshots like passwords. Check free text and files for embedded credentials even with secrets omitted.
 
 Export includes all workspaces you own or administer by default, even empty ones. Turn off **All workspaces I manage** for the current workspace only. A set has a root `multica.yaml` that binds each folder to an existing workspace ID. Import checks access and plans every target before the first write. A single unbound snapshot applies to the current workspace.
 

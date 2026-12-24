@@ -14,9 +14,10 @@ import (
 	"strings"
 	"testing"
 
-	decl "github.com/Tr0sT/multica-declarative/embedded"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/multica-ai/multica/server/internal/declarative/config"
+	"github.com/multica-ai/multica/server/internal/declarative/workspace"
 	"github.com/multica-ai/multica/server/internal/middleware"
 	"github.com/multica-ai/multica/server/internal/testutil"
 )
@@ -143,13 +144,13 @@ func TestWorkspaceConfigRoundTrip(t *testing.T) {
 	configRequest(t, source, "apply", data, p.Review, 200)
 	configPreview(t, source, data, "noop")
 
-	// Validate the actual ZIP using the same strict loader as the pinned CLI.
+	// Verify that the exported ZIP is accepted by the workspace manifest loader.
 	full := configRequest(t, source, "export?secrets=include", nil, "", 200)
 	manifest, err := unpackConfig(t.TempDir(), full)
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot, err := decl.Load(manifest)
+	snapshot, err := config.Load(manifest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +171,7 @@ func TestWorkspaceConfigRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot, err = decl.Load(manifest)
+	snapshot, err = config.Load(manifest)
 	if err != nil || !snapshot.WithoutSecrets || len(snapshot.TeamBridge) != 0 {
 		t.Fatal("expected secrets: omit and no TeamBridge")
 	}
@@ -203,7 +204,7 @@ func TestWorkspaceConfigRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved, err := decl.Load(after)
+	saved, err := config.Load(after)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +278,7 @@ func TestWorkspaceConfigCLIExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	project, err := decl.Load(manifest)
+	project, err := config.Load(manifest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +419,7 @@ func TestWorkspaceConfigAllWorkspaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries, err := decl.LoadEntries(manifest, ids[0])
+	entries, err := workspace.LoadEntries(manifest, ids[0])
 	if err != nil || len(entries) != 3 {
 		t.Fatalf("invalid workspace set: %v", err)
 	}

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"slices"
 
-	decl "github.com/Tr0sT/multica-declarative/embedded"
+	decl "github.com/multica-ai/multica/server/internal/declarative/model"
 )
 
 func (b *configBackend) ListProjects() ([]decl.WorkspaceProject, error) {

@@ -15,8 +15,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	decl "github.com/Tr0sT/multica-declarative/embedded"
 	"github.com/multica-ai/multica/server/internal/agentsecret"
+	"github.com/multica-ai/multica/server/internal/declarative/backend"
+	"github.com/multica-ai/multica/server/internal/declarative/exporter"
+	decl "github.com/multica-ai/multica/server/internal/declarative/model"
+	"github.com/multica-ai/multica/server/internal/declarative/reconcile"
+	"github.com/multica-ai/multica/server/internal/declarative/workspace"
 	"github.com/multica-ai/multica/server/internal/middleware"
 	"github.com/multica-ai/multica/server/internal/util"
 	"github.com/multica-ai/multica/server/pkg/agent"
@@ -45,20 +49,26 @@ type configPlan struct {
 	Applied     bool           `json:"applied"`
 }
 
+type configCatalog []backend.Workspace
+
+func (c configCatalog) ListWorkspaces() ([]backend.Workspace, error) {
+	return c, nil
+}
+
 // Only the signed-in user's administrable workspaces can be targets. A
 // workspace-bound credential must never expand to the user's other memberships.
-func (b *configBackend) catalog() (decl.Catalog, error) {
+func (b *configBackend) catalog() (configCatalog, error) {
 	r := b.request
 	member, _ := ctxMember(r.Context())
 	rows, err := b.h.Queries.ListWorkspaces(r.Context(), member.UserID)
 	if err != nil {
 		return nil, err
 	}
-	var result decl.Catalog
+	var result configCatalog
 	for _, row := range rows {
 		id := uuidToString(row.ID)
 		if roleAllowed(row.Role, "owner", "admin") && !patBoundToOtherWorkspace(r, id) {
-			result = append(result, decl.Workspace{ID: id, Slug: row.Slug, Name: row.Name})
+			result = append(result, backend.Workspace{ID: id, Slug: row.Slug, Name: row.Name})
 		}
 	}
 	return result, nil
@@ -76,12 +86,12 @@ func (b *configBackend) scoped(id string) (*configBackend, error) {
 	return &configBackend{h: b.h, request: r.WithContext(ctx), ws: id, withoutSecrets: b.withoutSecrets}, nil
 }
 
-func (b *configBackend) exportAll(options decl.Options) error {
+func (b *configBackend) exportAll(options exporter.Options) error {
 	catalog, err := b.catalog()
 	if err != nil {
 		return err
 	}
-	backends := make(map[string]decl.Backend, len(catalog))
+	backends := make(map[string]backend.Backend, len(catalog))
 	for _, ws := range catalog {
 		scope, err := b.scoped(ws.ID)
 		if err != nil {
@@ -89,7 +99,12 @@ func (b *configBackend) exportAll(options decl.Options) error {
 		}
 		backends[ws.ID] = scope
 	}
-	return decl.ExportAll(options, catalog, backends)
+	e := exporter.WorkspaceExporter{
+		Catalog:    catalog,
+		BackendFor: func(id string) backend.Backend { return backends[id] },
+	}
+	_, err = e.Export(options)
+	return err
 }
 
 func (h *Handler) configAccess(w http.ResponseWriter, r *http.Request) *configBackend {
@@ -114,11 +129,11 @@ func (h *Handler) ExportWorkspaceConfig(w http.ResponseWriter, r *http.Request) 
 	}
 	defer os.RemoveAll(dir)
 	b.withoutSecrets = r.URL.Query().Get("secrets") != "include"
-	options := decl.Options{OutputDir: filepath.Join(dir, "snapshot"), WithoutSecrets: b.withoutSecrets, WithTeamBridge: r.URL.Query().Get("teambridge") == "true"}
+	options := exporter.Options{OutputDir: filepath.Join(dir, "snapshot"), WithoutSecrets: b.withoutSecrets, WithTeamBridge: r.URL.Query().Get("teambridge") == "true"}
 	if r.URL.Query().Get("scope") == "all" {
 		err = b.exportAll(options)
 	} else {
-		_, err = (decl.Exporter{Backend: b}).Export(options)
+		_, err = (exporter.Exporter{Backend: b}).Export(options)
 	}
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "Cannot export "+configProblem(err, dir))
@@ -186,7 +201,7 @@ func (h *Handler) importWorkspaceConfig(w http.ResponseWriter, r *http.Request, 
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	entries, err := decl.LoadEntries(manifest, b.ws)
+	entries, err := workspace.LoadEntries(manifest, b.ws)
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "Invalid configuration in "+configProblem(err, dir))
 		return
@@ -196,7 +211,7 @@ func (h *Handler) importWorkspaceConfig(w http.ResponseWriter, r *http.Request, 
 		writeError(w, http.StatusInternalServerError, "Cannot list workspaces.")
 		return
 	}
-	available := make(map[string]decl.Workspace, len(catalog))
+	available := make(map[string]backend.Workspace, len(catalog))
 	for _, ws := range catalog {
 		available[ws.ID] = ws
 	}
@@ -248,7 +263,7 @@ func (h *Handler) importWorkspaceConfig(w http.ResponseWriter, r *http.Request, 
 				continue
 			}
 			completed := 0
-			engine := decl.Reconciler{Backend: scope}
+			engine := reconcile.Reconciler{Backend: scope}
 			if err = engine.Apply(*scope.project, func(decl.Change) { completed++ }); err != nil {
 				resource := configProblem(err, dir)
 				if completed < len(target.Changes) {
@@ -266,7 +281,7 @@ func (h *Handler) importWorkspaceConfig(w http.ResponseWriter, r *http.Request, 
 
 func (b *configBackend) planConfig(target *configTarget, dir string) error {
 	b.agentOwners = make(map[string]string)
-	engine := decl.Reconciler{Backend: b}
+	engine := reconcile.Reconciler{Backend: b}
 	changes, err := engine.Plan(*b.project)
 	if err != nil {
 		return errors.New("Cannot reconcile " + configProblem(err, dir))
@@ -287,7 +302,7 @@ func (b *configBackend) planConfig(target *configTarget, dir string) error {
 	return b.validateAgentChanges()
 }
 
-// The CLI's diagnostics can quote arbitrary YAML and secret JSON values.
+// Engine diagnostics can quote arbitrary YAML and secret JSON values.
 // Only surface a resource identity or source path, never the diagnostic.
 var configResource = regexp.MustCompile(`(?:TeamBridge bot|runtime selector|agent|skill|squad|project|autopilot|workspace)(?:s named)? "[^"\r\n]+"`)
 var configLine = regexp.MustCompile(`line [0-9]+`)
@@ -408,7 +423,7 @@ func (b *configBackend) validateAgentChanges() error {
 	if len(b.agentChanges) == 0 {
 		return nil
 	}
-	ids, err := decl.ResolveRuntimes(*b.project, b.runtimes)
+	ids, err := reconcile.ResolveRuntimes(b.project.RuntimeSelectors, b.runtimes)
 	if err != nil {
 		return errors.New("Check runtime selectors in multica.yaml.")
 	}

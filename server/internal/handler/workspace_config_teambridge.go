@@ -9,7 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 
-	decl "github.com/Tr0sT/multica-declarative/embedded"
+	decl "github.com/multica-ai/multica/server/internal/declarative/model"
 	"github.com/multica-ai/multica/server/internal/integrations/mattermost"
 )
 

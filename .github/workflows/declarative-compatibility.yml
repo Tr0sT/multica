@@ -46,6 +46,9 @@ jobs:
           git rev-parse HEAD
           go run ./cmd/migrate up
           go build -mod=readonly ./cmd/server ./cmd/multica
+      - name: Test the in-tree workspace configuration engine
+        working-directory: server
+        run: GOPROXY=off go test -mod=readonly -race -count=1 ./internal/declarative/...
       - name: Verify the in-fork configuration contracts
         working-directory: server
         shell: bash

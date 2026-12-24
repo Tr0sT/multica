@@ -12,12 +12,12 @@ import (
 	"slices"
 	"strings"
 
-	decl "github.com/Tr0sT/multica-declarative/embedded"
 	"github.com/go-chi/chi/v5"
+	"github.com/multica-ai/multica/server/internal/declarative/backend"
+	decl "github.com/multica-ai/multica/server/internal/declarative/model"
 )
 
-// The reconciler normally shells out to the CLI. Dispatch only known resource
-// operations in-process, through the same handlers as the UI. They enforce
+// Dispatch resource operations through the same handlers as the UI. They enforce
 // visibility, ownership, runtime access, auditing, validation and events.
 // No URL, credentials or command line comes from the archive.
 type configBackend struct {
@@ -31,7 +31,17 @@ type configBackend struct {
 	runtimes       []decl.Runtime
 }
 
-var _ decl.Backend = (*configBackend)(nil)
+// Require every supported resource type. A missing capability would otherwise
+// silently exclude a collection from the configuration archive.
+var (
+	_ backend.Backend                   = (*configBackend)(nil)
+	_ backend.AgentOperations           = (*configBackend)(nil)
+	_ backend.SquadOperations           = (*configBackend)(nil)
+	_ backend.ProjectOperations         = (*configBackend)(nil)
+	_ backend.AutopilotOperations       = (*configBackend)(nil)
+	_ backend.TeamBridgeOperations      = (*configBackend)(nil)
+	_ backend.TeamBridgeTokenOperations = (*configBackend)(nil)
+)
 
 func (b *configBackend) subrequest(method, query, contentType string, data io.Reader, params ...string) (*http.Request, error) {
 	rc := chi.NewRouteContext()

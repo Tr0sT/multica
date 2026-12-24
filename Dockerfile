@@ -7,7 +7,6 @@ WORKDIR /src
 
 # Cache dependencies
 COPY server/go.mod server/go.sum ./server/
-COPY server/declarative/go.mod ./server/declarative/
 RUN cd server && go mod download
 
 # Copy server source
