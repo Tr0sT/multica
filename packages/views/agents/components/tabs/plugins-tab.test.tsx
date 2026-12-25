@@ -30,7 +30,7 @@ import { PluginsTab } from "./plugins-tab";
 
 const agent: Agent = {
   id: "agent-1", workspace_id: "ws-1", runtime_id: "runtime-1", name: "Worker",
-  description: "", instructions: "", avatar_url: null, runtime_mode: "local", runtime_config: {},
+  description: "", avatar_url: null, runtime_mode: "local", runtime_config: {},
   custom_args: [], visibility: "workspace", permission_mode: "public_to",
   invocation_targets: [{ target_type: "workspace", target_id: null }], status: "idle",
   max_concurrent_tasks: 1, model: "", owner_id: "user-1", skills: [],
