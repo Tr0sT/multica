@@ -38,6 +38,21 @@ func (h *Handler) gatePublicChatSessionForReader(w http.ResponseWriter, r *http.
 			return db.ChatSession{}, false
 		}
 	}
+	// Project Workbench conversations are scoped to their creator and project,
+	// unlike ordinary chat sessions covered by workspace inspection.
+	if session.IsProjectMain {
+		if inspecting {
+			writeError(w, http.StatusForbidden, "not your chat session")
+			return db.ChatSession{}, false
+		}
+		if session.ProjectID.Valid &&
+			!h.requireProjectVisible(w, r, workspaceID, session.ProjectID, http.StatusNotFound, "chat session not found") {
+			return db.ChatSession{}, false
+		}
+		if !h.requireProjectWorkbenchEnabled(w, r) {
+			return db.ChatSession{}, false
+		}
+	}
 	agent, err := h.Queries.GetAgentInWorkspace(r.Context(), db.GetAgentInWorkspaceParams{ID: session.AgentID, WorkspaceID: workspaceUUID})
 	if err != nil || (inspecting && agent.Kind != "user") {
 		writeError(w, http.StatusNotFound, "agent not found")

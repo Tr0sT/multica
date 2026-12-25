@@ -361,7 +361,6 @@ describe("SkillsTab", () => {
           {
             id: "skill-1",
             name: " Review changes ",
-            description: "Workspace review workflow",
             enabled: true,
           },
         ],
@@ -403,7 +402,6 @@ describe("SkillsTab", () => {
           {
             id: "skill-1",
             name: "Local review",
-            description: "Workspace review workflow",
             enabled: false,
           },
         ],

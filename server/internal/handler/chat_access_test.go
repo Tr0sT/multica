@@ -94,6 +94,25 @@ func TestAdminChatInspection(t *testing.T) {
 	testutil.Call(t, testHandler.ListChatSessions, req).Want(http.StatusForbidden)
 }
 
+func TestAdminChatInspectionRespectsProjectConversationScope(t *testing.T) {
+	h, _ := newWorkbenchHandler(t, true)
+	admin := dbfx.User(t, "Project chat admin", "project-chat-scope-admin@test.invalid")
+	dbfx.Member(t, testWorkspaceID, admin, "admin")
+	runtime := dbfx.Runtime(t, "Project chat scope", testutil.Cols{"status": "online"})
+	lead := dbfx.Agent(t, "Project chat scope lead", runtime)
+	var project ProjectResponse
+	testutil.Call(t, h.CreateProject, withMemberEvalCtx(t, newRequest(http.MethodPost, "/api/projects", map[string]any{
+		"title": "Project chat scope", "lead_agent_id": lead,
+	}), testUserID)).Want(http.StatusCreated).JSON(&project)
+	cleanupCreatedProject(t, project.ID, project.ChatSessionID)
+	session := *project.ChatSessionID
+	dbfx.Insert(t, "chat_message", testutil.Cols{"chat_session_id": session, "role": "assistant", "content": "Project conversation"})
+	for _, read := range []http.HandlerFunc{h.GetChatSession, h.ListChatMessages, h.ListChatMessagesPage, h.GetPendingChatTask} {
+		req := withMemberEvalCtx(t, newRequestAs(admin, http.MethodGet, "/api/chat/sessions/"+session, nil), admin)
+		testutil.Call(t, read, testutil.WithURLParams(req, "sessionId", session)).Want(http.StatusForbidden)
+	}
+}
+
 func TestMattermostChatMetadataProjection(t *testing.T) {
 	if testHandler == nil {
 		t.Skip("database not available")
