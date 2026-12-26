@@ -3,11 +3,15 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setApiInstance } from "../api";
 import type { ApiClient } from "../api/client";
 import { createQueryClient } from "../query-client";
-import { flushCoalescedRefresh } from "../realtime/coalesced-refresh";
+import {
+  COALESCED_REFRESH_WINDOW_MS,
+  discardCoalescedRefreshes,
+  flushCoalescedRefresh,
+} from "../realtime/coalesced-refresh";
 import type { InboxItem, InboxWorkspaceUnread } from "../types";
 import { useMarkInboxRead } from "./mutations";
 import {
@@ -17,6 +21,7 @@ import {
   useInboxUnreadCount,
 } from "./queries";
 import {
+  INBOX_REFRESH_DEBOUNCE_MS,
   onInboxInvalidate,
   onInboxNew,
   onInboxSummaryInvalidate,
@@ -38,17 +43,21 @@ import {
  */
 
 vi.mock("../hooks", () => ({ useWorkspaceId: () => "ws-1" }));
-afterEach(cleanup);
+beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+afterEach(() => {
+  cleanup();
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
 
 const WS = "ws-1";
-// Deterministic, so this is a fixed set of interleavings. Seeds 242, 244 and
-// 343 fail when a list refresh does not cancel first (it is swallowed by the
-// list's first load), so this guard has proven teeth at a fraction of the cost
-// of a wider sweep. The mechanism itself is pinned directly in
-// ws-updaters.test.ts; this covers the interleavings around it.
+// Keep the seed set, including the historical first-load regressions. Use
+// two fixed step durations so the debounce can fire during events at the longer
+// step, rather than only when the final drain advances time. The cancellation
+// mechanism itself is pinned directly in ws-updaters.test.ts.
 const SEEDS = [...Array.from({ length: 25 }, (_, i) => i + 1), 242, 244, 343];
 
-// Deterministic PRNG, so a failing interleaving replays exactly by seed.
+// Deterministic PRNG, so a failing interleaving replays by seed and step duration.
 function mulberry32(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -118,9 +127,11 @@ class FakeServer {
   }
 }
 
-async function tick() {
+async function tick(ms: number) {
+  // Advance the clock explicitly: the PRNG cannot control real debounce
+  // timers on a fast or a loaded CI runner.
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.advanceTimersByTimeAsync(ms);
   });
 }
 
@@ -128,9 +139,9 @@ function unreadIn(list: InboxItem[] | undefined) {
   return deduplicateInboxItems(list ?? []).filter((r) => r.read !== true);
 }
 
-it.each(SEEDS)(
-  "badge converges on the listed unread rows (seed %i)",
-  async (seed) => {
+it.each(SEEDS.flatMap((seed) => [1, 25].map((stepMs) => [seed, stepMs] as const)))(
+  "badge converges on the listed unread rows (seed %i, step %ims)",
+  async (seed, stepMs) => {
     const rand = mulberry32(seed);
     const server = new FakeServer();
     for (const issue of ["i1", "i2", "i3"]) server.notify(issue);
@@ -214,25 +225,28 @@ it.each(SEEDS)(
         }
         // The coalescing window of a new notification closes now and then.
         if (step % 10 === 9) void flushCoalescedRefresh(qc, WS);
-        await tick();
+        await tick(stepMs);
       }
 
       // Drain: every event and response is eventually delivered, and the user
       // ends up back on the Inbox page.
       if (!page) page = mountPage();
-      for (let guard = 0; guard < 500 && (pending.length || events.length); guard++) {
+      // A settled mutation can schedule a debounced refresh even when the
+      // network and event queues are empty. Let both refresh windows elapse
+      // and require consecutive idle rounds, without forcing a fresh read.
+      let idleRounds = 0;
+      for (let guard = 0; guard < 500 && idleRounds < 2; guard++) {
         const event = events.shift();
         if (event) await act(async () => event(qc));
         while (pending.length) {
           const [release] = pending.splice(Math.floor(rand() * pending.length), 1);
           await act(async () => release!());
         }
-        for (let i = 0; i < 4; i++) await tick();
+        await tick(COALESCED_REFRESH_WINDOW_MS + INBOX_REFRESH_DEBOUNCE_MS + 1);
+        const idle = !pending.length && !events.length && !qc.isFetching() && !qc.isMutating();
+        idleRounds = idle ? idleRounds + 1 : 0;
       }
-      void flushCoalescedRefresh(qc, WS);
-      await tick();
-      while (pending.length) await act(async () => pending.shift()!());
-      for (let i = 0; i < 6; i++) await tick();
+      expect(idleRounds, "all scheduled refreshes and requests drained").toBe(2);
 
       const truth = server.unread();
       expect({
@@ -243,6 +257,7 @@ it.each(SEEDS)(
       for (const release of pending) release();
       page?.unmount();
       shell.unmount();
+      discardCoalescedRefreshes(qc);
       qc.clear();
     }
   },
