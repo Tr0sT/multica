@@ -54,7 +54,7 @@ import type {
 } from "@multica/core/types";
 import { ActorAvatar } from "../../common/actor-avatar";
 import { openExternal } from "../../platform";
-import { useT } from "../../i18n";
+import { useLocale, useT } from "../../i18n";
 
 // MattermostTab is the workspace settings panel for Mattermost bot
 // installations, mirroring TelegramTab: listing is member-visible; the
@@ -198,6 +198,7 @@ function InstallationRow({
   onDisconnect: () => void;
 }) {
   const { t } = useT("settings");
+  const locale = useLocale();
   const { getAgentName } = useActorName();
   const isActive = installation.status === "active";
   const agentName = getAgentName(installation.agent_id);
@@ -235,7 +236,7 @@ function InstallationRow({
           <MattermostAccessSummary accessMode={installation.access_mode} />
           <p className="text-micro text-muted-foreground">
             {t(($) => $.mattermost.installed_at_label, {
-              when: new Date(installation.installed_at).toLocaleString(),
+              when: new Date(installation.installed_at).toLocaleString(locale),
             })}
           </p>
         </div>

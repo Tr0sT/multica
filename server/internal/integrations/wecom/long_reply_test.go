@@ -435,13 +435,12 @@ func TestDirectPath_ALostAckOnTheSecondPieceCountsDelivered(t *testing.T) {
 	o, conn, mx := newPartialSendRig(t)
 	conn.swallowAckFromSend = 2
 
-	// The frame goes out and no verdict ever comes back. ackTimeout is five
-	// seconds and a test that stands still for it is a test nobody runs, so
-	// the caller's own deadline ends the wait instead — which is the same
-	// branch of request(), and the same shape of failure the outbound
-	// subscriber sees when a delivery runs out its budget mid-answer.
-	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	// Abandon the wait only after the socket has recorded the second piece.
+	// A wall-clock deadline starting before the first piece can expire under
+	// CI load before the second write, which tests non-delivery instead.
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+	conn.onSwallowedAck = cancel
 	if err := o.processEvent(ctx, aLongAnswerEvent()); err != nil {
 		t.Fatalf("processEvent: %v", err)
 	}

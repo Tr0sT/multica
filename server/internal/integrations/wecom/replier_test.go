@@ -76,7 +76,9 @@ type recordingConn struct {
 	// leaves both off.
 	refuseFromSend     int
 	swallowAckFromSend int
-	sends              int
+	// onSwallowedAck runs after recording a send whose verdict is intentionally lost.
+	onSwallowedAck func()
+	sends          int
 }
 
 // autoAck wires the double to answer the sender's writes. Call it after
@@ -112,7 +114,11 @@ func (c *recordingConn) WriteMessage(_ int, data []byte) error {
 		}
 		swallow = c.swallowAckFromSend > 0 && c.sends >= c.swallowAckFromSend
 	}
+	onSwallowedAck := c.onSwallowedAck
 	c.mu.Unlock()
+	if swallow && onSwallowedAck != nil {
+		onSwallowedAck()
+	}
 	if s != nil && !swallow {
 		s.routeResponse(frameEnvelope{
 			Headers: frameHeaders{ReqID: env.Headers.ReqID},
