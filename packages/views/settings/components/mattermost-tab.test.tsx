@@ -8,6 +8,8 @@ import { I18nProvider } from "@multica/core/i18n/react";
 import type { MattermostContextMode } from "@multica/core/types";
 import enSettings from "../../locales/en/settings.json";
 import enCommon from "../../locales/en/common.json";
+import ruSettings from "../../locales/ru/settings.json";
+import ruCommon from "../../locales/ru/common.json";
 
 const mockRegister = vi.hoisted(() => vi.fn());
 const mockList = vi.hoisted(() => vi.fn());
@@ -37,11 +39,11 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: mockToastError } })
 
 import { MattermostAgentBindButton, MattermostTab } from "./mattermost-tab";
 
-function renderConnect(workspaceSettings = false) {
+function renderConnect(workspaceSettings = false, locale: "en" | "ru" = "en") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <QueryClientProvider client={client}>
-      <I18nProvider locale="en" resources={{ en: { settings: enSettings, common: enCommon } }}>
+      <I18nProvider locale={locale} resources={{ en: { settings: enSettings, common: enCommon }, ru: { settings: ruSettings, common: ruCommon } }}>
         {workspaceSettings ? <MattermostTab /> : <MattermostAgentBindButton agentId="agent-2" />}
       </I18nProvider>
     </QueryClientProvider>,
@@ -85,6 +87,16 @@ describe("Mattermost settings editing", () => {
       mockList.mockResolvedValue({ configured: true, installations: [updated] });
       return updated;
     });
+  });
+
+  it("formats the installation timestamp in the selected UI language", async () => {
+    renderConnect(true, "ru");
+    const date = new Date(connectedInstallation.installed_at);
+    const expected = ruSettings.mattermost.installed_at_label.replace(
+      "{{when}}",
+      date.toLocaleString("ru"),
+    );
+    expect(await screen.findByText(expected)).toBeInTheDocument();
   });
 
   it.each([false, true])("switches attachment links off and on (workspace settings: %s)", async (workspaceSettings) => {
