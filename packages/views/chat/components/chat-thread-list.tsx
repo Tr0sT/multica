@@ -109,6 +109,7 @@ export function ChatThreadList({
   members = [],
   creatorFilter,
   onPrefetchSession,
+  scrollRestoration = false,
 }: {
   sessions: ChatSession[];
   viewerId?: string;
@@ -124,6 +125,8 @@ export function ChatThreadList({
   onArchive: (session: ChatSession) => void;
   /** Warm a session's messages and context on pointer hover or keyboard focus. */
   onPrefetchSession?: (sessionId: string) => void;
+  /** Restore the history view's scroll position for this route (see `SessionHistoryList`). */
+  scrollRestoration?: boolean;
 }) {
   const { t } = useT("chat");
   const { t: tCommon } = useT("common");
@@ -738,6 +741,7 @@ export function ChatThreadList({
         renderRow={renderRow}
         footer={archivedEntry}
         animateExit
+        scrollRestoration={scrollRestoration}
       />
       {rowContextMenu}
     </>
