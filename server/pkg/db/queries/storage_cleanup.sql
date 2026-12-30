@@ -91,6 +91,11 @@ WITH body AS (
   UNION ALL SELECT concat_ws(' ', skill.description, skill.content, skill.config) FROM skill WHERE skill.workspace_id = sqlc.arg(workspace_id)
   UNION ALL SELECT concat_ws(' ', skill_file.content) FROM skill_file JOIN skill sk ON sk.id = skill_file.skill_id WHERE sk.workspace_id = sqlc.arg(workspace_id)
   UNION ALL SELECT concat_ws(' ', skill_version.description, skill_version.content, skill_version.files) FROM skill_version JOIN skill sk ON sk.id = skill_version.skill_id WHERE sk.workspace_id = sqlc.arg(workspace_id)
+  -- Marketplace snapshots store the imported bytes as base64. Escape decoding
+  -- preserves ASCII attachment IDs in text or binary files without requiring
+  -- the imported bytes to be valid UTF-8. Scope every version to its workspace.
+  UNION ALL SELECT concat_ws(' ', agent_plugin_version.metadata) FROM agent_plugin_version WHERE agent_plugin_version.workspace_id = sqlc.arg(workspace_id)
+  UNION ALL SELECT concat_ws(' ', file_entry.data->>'path', encode(decode(file_entry.data->>'content', 'base64'), 'escape')) FROM agent_plugin_version CROSS JOIN LATERAL jsonb_array_elements(agent_plugin_version.files) AS file_entry(data) WHERE agent_plugin_version.workspace_id = sqlc.arg(workspace_id)
   UNION ALL SELECT concat_ws(' ', quick_action.description, quick_action.prompt) FROM quick_action WHERE quick_action.workspace_id = sqlc.arg(workspace_id)
   UNION ALL SELECT concat_ws(' ', autopilot.description) FROM autopilot WHERE autopilot.workspace_id = sqlc.arg(workspace_id)
   UNION ALL SELECT concat_ws(' ', issue_workflow.description, issue_workflow.steps) FROM issue_workflow WHERE issue_workflow.workspace_id = sqlc.arg(workspace_id)

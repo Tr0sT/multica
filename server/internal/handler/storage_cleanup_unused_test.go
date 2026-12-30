@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/multica-ai/multica/server/internal/agentplugins"
 	"github.com/multica-ai/multica/server/internal/testutil"
 	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
@@ -222,6 +224,51 @@ func TestStorageCleanupKeepsAttachmentsInUse(t *testing.T) {
 	other.wantRemaining(t, otherFile)
 }
 
+// Marketplace snapshots are independent of uploaded attachments, but a
+// plugin can still mention an upload in its description, path, or file bytes.
+// JSON stores the bytes as base64, including binary files. The scan must
+// decode them without failing on invalid UTF-8 and never read another workspace.
+func TestStorageCleanupKeepsMarketplaceAttachments(t *testing.T) {
+	f := newUnusedCleanupFixture(t)
+	useMockStorage(t)
+	contentID, binaryID, pathID, metaID, unusedID := f.upload(t), f.upload(t), f.upload(t), f.upload(t), f.upload(t)
+
+	insertVersion := func(fx *testutil.Fixture, files []agentplugins.File, description string) {
+		t.Helper()
+		marketplace := fx.Insert(t, "agent_marketplace", testutil.Cols{
+			"workspace_id": fx.WorkspaceID, "source_url": "https://example.test/marketplace", "fetch_runtime_id": fx.Runtime(t, "marketplace-fetch"), "created_by": fx.UserID,
+		})
+		data, err := json.Marshal(files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		metadata, err := json.Marshal(agentplugins.Bundle{Name: "test", Description: description})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fx.Insert(t, "agent_plugin_version", testutil.Cols{
+			"workspace_id": fx.WorkspaceID, "marketplace_id": marketplace, "plugin_name": "test", "revision": strings.Repeat("a", 40), "digest": strings.Repeat("b", 64), "metadata": metadata, "files": data,
+		})
+	}
+	insertVersion(f.Fixture, []agentplugins.File{
+		{Path: "SKILL.md", Content: []byte("See " + downloadPath(contentID))},
+		{Path: "binary.dat", Content: append([]byte{0xff, 0x00}, []byte(downloadPath(binaryID))...)},
+		{Path: "assets/" + pathID + ".txt", Content: []byte("unrelated")},
+	}, "Read "+downloadPath(metaID))
+	// A mention by another workspace must not keep this workspace's unused file.
+	other := newUnusedCleanupFixture(t)
+	insertVersion(other.Fixture, []agentplugins.File{{Path: "SKILL.md", Content: []byte(downloadPath(unusedID))}}, "")
+
+	previewID, preview := previewOne(t, f.WorkspaceID, 30)
+	if preview.AttachmentCount != 1 || preview.UnusedCount != 1 || preview.IssueCount != 0 {
+		t.Fatalf("preview = %+v, want only the unused file", preview)
+	}
+	if got := f.clean(t, previewID); got.DeletedCount != 1 || got.HasMore || got.RemainingCount != 0 {
+		t.Fatalf("cleanup = %+v, want only the unused file deleted", got)
+	}
+	f.wantRemaining(t, contentID, binaryID, pathID, metaID)
+}
+
 // A file put to use between the preview and the run stays, by a mention or by
 // an owner, and is not reported as left over. One dropped after the preview
 // was never shown, so it stays too.
@@ -405,6 +452,7 @@ var storageCleanupIgnoredColumns = map[string]string{
 var (
 	storageCleanupContentName     = regexp.MustCompile(`(^|_)(content|description|body|instructions?|message|text|prompt|markdown|html|draft|notes?|question|answer|summary|context|files|steps|snapshot|avatar_url)$`)
 	storageCleanupSourceLine      = regexp.MustCompile(`SELECT concat_ws\(' ', (.+?)\)`)
+	storageCleanupArraySource     = regexp.MustCompile(`jsonb_array_elements\((\w+)\.(\w+)\)`)
 	storageCleanupWorkspaceFilter = regexp.MustCompile(`WHERE (\w+)\.workspace_id = sqlc\.arg`)
 	// The aliases the query gives the tables it finds a row's workspace by.
 	storageCleanupAliases    = map[string]string{"cs": "chat_session", "m": "member", "sk": "skill", "ar": "agent_runtime"}
@@ -455,6 +503,11 @@ func TestStorageCleanupCoversEveryContentColumn(t *testing.T) {
 		for _, column := range storageCleanupColumnName.FindAllStringSubmatch(line[1], -1) {
 			scanned[column[1]+"."+column[2]] = true
 		}
+	}
+	// File bundles are scanned through their array entries (and decoded bytes),
+	// rather than by treating the base64 JSON as user-visible text.
+	for _, column := range storageCleanupArraySource.FindAllStringSubmatch(storageCleanupScanQuery(t), -1) {
+		scanned[column[1]+"."+column[2]] = true
 	}
 	if !scanned["comment.content"] || !scanned["user.avatar_url"] {
 		t.Fatalf("read %d scanned columns from the query, not the ones expected", len(scanned))
