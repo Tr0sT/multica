@@ -214,6 +214,8 @@ func TestReplierOutcomes(t *testing.T) {
 		silent  bool
 	}{
 		{name: "agent offline", result: engine.Result{Outcome: engine.OutcomeAgentOffline}, msg: dmInbound(), want: msgAgentOffline},
+		{name: "verification required with link", result: engine.Result{Outcome: engine.OutcomeNeedsVerification, VerifyURL: "https://app.example/dev/chat?session=1"}, msg: groupInbound("run this"), wantAny: []string{"two-step verification", "https://app.example/dev/chat?session=1"}},
+		{name: "verification required without link", result: engine.Result{Outcome: engine.OutcomeNeedsVerification}, msg: dmInbound(), want: "🔒 This needs your two-step verification before it can run. Verify in Multica."},
 		{name: "agent archived", result: engine.Result{Outcome: engine.OutcomeAgentArchived}, msg: dmInbound(), want: msgAgentArchived},
 		{name: "fresh pending", result: engine.Result{Outcome: engine.OutcomeFreshPending}, msg: dmInbound(), want: msgFreshPending},
 		{name: "chat started", result: engine.Result{Outcome: engine.OutcomeChatStarted}, msg: dmInbound(), want: msgChatStarted},

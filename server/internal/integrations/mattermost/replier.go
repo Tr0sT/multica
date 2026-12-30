@@ -24,7 +24,7 @@ import (
 // telegram/replier.go:
 //   - NeedsBinding: mint a single-use binding token, reply with the link to
 //     the in-product redeem page (/mattermost/bind).
-//   - AgentOffline / AgentArchived: a status notice.
+//   - AgentOffline / AgentArchived / NeedsVerification: a status notice.
 //   - FreshPending / ChatStarted / IssueUsage: command confirmation or
 //     corrective guidance.
 //   - Help: the command list.
@@ -119,6 +119,10 @@ func (r *OutboundReplier) Reply(ctx context.Context, inst engine.ResolvedInstall
 	case engine.OutcomeAgentOffline:
 		if err := r.post(ctx, inst, msg, msgAgentOffline, ""); err != nil {
 			r.warn(ctx, "offline notice failed", inst, err)
+		}
+	case engine.OutcomeNeedsVerification:
+		if err := r.post(ctx, inst, msg, engine.VerificationNoticeEnglish(res), ""); err != nil {
+			r.warn(ctx, "verification notice failed", inst, err)
 		}
 	case engine.OutcomeAgentArchived:
 		if err := r.post(ctx, inst, msg, msgAgentArchived, ""); err != nil {

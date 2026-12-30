@@ -39,6 +39,9 @@ if [ "$1" = models ]; then
   exit 0
 fi
 echo run >> "$0.calls"
+# Print-mode agy reads the prompt through stdin. Drain it before returning,
+# even for a blank run, so process exit cannot race the prompt writer.
+cat >/dev/null
 `+onRun+"\n"))
 	cfg := Config{ExecutablePath: path, Logger: quietAntigravityLogger()}
 	backend, err := New("antigravity", cfg)
