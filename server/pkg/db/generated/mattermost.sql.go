@@ -12,7 +12,7 @@ import (
 )
 
 const getLiveMattermostBindingToken = `-- name: GetLiveMattermostBindingToken :one
-SELECT token_hash, workspace_id, installation_id, channel_type, channel_user_id, expires_at, consumed_at, created_at FROM channel_binding_token
+SELECT token_hash, workspace_id, installation_id, channel_type, channel_user_id, expires_at, consumed_at, created_at, channel_user_name FROM channel_binding_token
 WHERE token_hash = $1
   AND channel_type = 'mattermost'
   AND consumed_at IS NULL
@@ -31,6 +31,7 @@ func (q *Queries) GetLiveMattermostBindingToken(ctx context.Context, tokenHash s
 		&i.ExpiresAt,
 		&i.ConsumedAt,
 		&i.CreatedAt,
+		&i.ChannelUserName,
 	)
 	return i, err
 }

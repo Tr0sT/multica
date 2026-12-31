@@ -118,5 +118,13 @@
       "765_issue_origin_channel_union_validate"
     ],
     "reason": "The unique account-deletion user index and the issue CHECK validation operate on separate relations; each depends only on its own 764. Preserve both full identities. PostgreSQL coverage: TestForkAccountDeletionAndOriginPrefixCollisionsUpgrade."
+  },
+  {
+    "prefix": 1079,
+    "versions": [
+      "1079_agent_plugin_version_workspace_idx",
+      "1079_verification_code_send"
+    ],
+    "reason": "Independently published marketplace workspace index and verification email rate-limit table affect separate relations; preserve both complete version identities and the concurrent-index cleanup hook. PostgreSQL coverage: TestForkPluginWorkspaceAndVerificationSendPrefixCollisionUpgrade."
   }
 ]

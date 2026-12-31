@@ -49,9 +49,6 @@ func (h *Handler) gatePublicChatSessionForReader(w http.ResponseWriter, r *http.
 			!h.requireProjectVisible(w, r, workspaceID, session.ProjectID, http.StatusNotFound, "chat session not found") {
 			return db.ChatSession{}, false
 		}
-		if !h.requireProjectWorkbenchEnabled(w, r) {
-			return db.ChatSession{}, false
-		}
 	}
 	agent, err := h.Queries.GetAgentInWorkspace(r.Context(), db.GetAgentInWorkspaceParams{ID: session.AgentID, WorkspaceID: workspaceUUID})
 	if err != nil || (inspecting && agent.Kind != "user") {
