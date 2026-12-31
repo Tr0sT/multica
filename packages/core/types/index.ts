@@ -161,7 +161,7 @@ export type {
   PasskeyRegistration,
   PasskeySignInAnswer,
 } from "./two-factor";
-export type { HeldRun, RunVerification, RunVerificationMachine } from "./run-verification";
+export type { HeldRun, InstructionChange, RunVerification, RunVerificationMachine } from "./run-verification";
 export type {
   PluginInstallation,
   PluginConfigField,
@@ -412,6 +412,12 @@ export type {
   RedeemMattermostBindingTokenResponse,
   MattermostBindingPreview,
 } from "./mattermost";
+export type {
+  ChannelBindingPlatform,
+  ChannelBindingPreview,
+  MyChannelBinding,
+  ListMyChannelBindingsResponse,
+} from "./channel-binding";
 export type {
   Autopilot,
   AutopilotSchedule,

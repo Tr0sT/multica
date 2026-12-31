@@ -95,7 +95,8 @@ func TestAdminChatInspection(t *testing.T) {
 }
 
 func TestAdminChatInspectionRespectsProjectConversationScope(t *testing.T) {
-	h, _ := newWorkbenchHandler(t, true)
+	// Projects are available regardless of the layout rollout flag.
+	h, _ := newWorkbenchHandler(t, false)
 	admin := dbfx.User(t, "Project chat admin", "project-chat-scope-admin@test.invalid")
 	dbfx.Member(t, testWorkspaceID, admin, "admin")
 	runtime := dbfx.Runtime(t, "Project chat scope", testutil.Cols{"status": "online"})
@@ -107,6 +108,8 @@ func TestAdminChatInspectionRespectsProjectConversationScope(t *testing.T) {
 	cleanupCreatedProject(t, project.ID, project.ChatSessionID)
 	session := *project.ChatSessionID
 	dbfx.Insert(t, "chat_message", testutil.Cols{"chat_session_id": session, "role": "assistant", "content": "Project conversation"})
+	ownerReq := withMemberEvalCtx(t, newRequestAs(testUserID, http.MethodGet, "/api/chat/sessions/"+session, nil), testUserID)
+	testutil.Call(t, h.GetChatSession, testutil.WithURLParams(ownerReq, "sessionId", session)).Want(http.StatusOK)
 	for _, read := range []http.HandlerFunc{h.GetChatSession, h.ListChatMessages, h.ListChatMessagesPage, h.GetPendingChatTask} {
 		req := withMemberEvalCtx(t, newRequestAs(admin, http.MethodGet, "/api/chat/sessions/"+session, nil), admin)
 		testutil.Call(t, read, testutil.WithURLParams(req, "sessionId", session)).Want(http.StatusForbidden)

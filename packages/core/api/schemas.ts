@@ -84,6 +84,8 @@ import type {
   ListMattermostInstallationsResponse,
   RedeemMattermostBindingTokenResponse,
   MattermostBindingPreview,
+  ChannelBindingPreview,
+  ListMyChannelBindingsResponse,
   GitHubConnectResponse,
   IssuePullRequestsResponse,
   IssueEnvironmentsResponse,
@@ -141,6 +143,7 @@ import type {
   AccountDeletionBlocker,
   AccountDeletionPreflight,
   TwoFactorChallenge,
+  InstructionChange,
   RunVerification,
   TwoFactorStatus,
 } from "../types";
@@ -4127,6 +4130,20 @@ export const RunVerificationSchema = z
   })
   .loose();
 
+// Both texts are required: what is on screen has to be what a confirmation
+// puts into effect, so a change without them is never shown.
+export const InstructionChangeSchema: z.ZodType<InstructionChange> = z
+  .object({
+    id: z.string().min(1),
+    agent_id: z.string().min(1),
+    agent_name: z.string().catch(""),
+    submitted_by_agent_id: z.string().catch(""),
+    before: z.string(),
+    after: z.string(),
+    outdated: z.boolean().catch(false),
+  })
+  .loose();
+
 const SecondFactorRequiredBodySchema = z.object({ code: z.literal("second_factor_required") }).loose();
 
 /** Whether a refusal says the same request goes through with a second step. */
@@ -5897,6 +5914,39 @@ export const EMPTY_MATTERMOST_BINDING_PREVIEW: MattermostBindingPreview = {
   mattermostUserId: "",
   username: "",
   serverUrl: "",
+};
+
+export const ChannelBindingPreviewSchema = z.object({
+  channel_user_id: z.string().default(""),
+  channel_user_name: z.string().default(""),
+  workspace_name: z.string().default(""),
+  agent_name: z.string().default(""),
+}).loose();
+
+export const EMPTY_CHANNEL_BINDING_PREVIEW: ChannelBindingPreview = {
+  channel_user_id: "",
+  channel_user_name: "",
+  workspace_name: "",
+  agent_name: "",
+};
+
+const MyChannelBindingSchema = z.object({
+  id: z.string(),
+  workspace_id: z.string().default(""),
+  workspace_name: z.string().default(""),
+  channel_type: z.string().default(""),
+  channel_user_id: z.string().default(""),
+  channel_user_name: z.string().default(""),
+  agent_name: z.string().default(""),
+  bound_at: z.string().default(""),
+}).loose();
+
+export const ListMyChannelBindingsResponseSchema = z.object({
+  bindings: z.array(MyChannelBindingSchema),
+}).loose();
+
+export const EMPTY_LIST_MY_CHANNEL_BINDINGS_RESPONSE: ListMyChannelBindingsResponse = {
+  bindings: [],
 };
 
 // Skills. Introduced for `POST /api/skills/:id/refresh` (update a skill from
