@@ -81,6 +81,22 @@ func contractStreamLine(line string) string {
 	return contractStreamScript(`printf '` + line + `\n' "$FAKE_SESSION"`)
 }
 
+// contractDshScript consumes the execute frame before simulating a setup
+// failure or opening a session. DSH writes this frame synchronously to stdin.
+const contractDshScript = `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "9999.9.9"; exit 0; fi
+IFS= read -r command || exit 1
+case "$command" in
+  *'"type":"execute"'*) ;;
+  *) echo "expected execute command" >&2; exit 1 ;;
+esac
+if [ "$FAKE_MODE" = setup-failure ]; then echo "startup failed" >&2; exit 1; fi
+printf '{"v":1,"type":"ready","runtime":"dsh","plugin_version":"test","capabilities":{}}\n'
+printf '{"v":1,"type":"session","request_id":"task-1","session_id":"%s"}\n' "$FAKE_SESSION"
+if [ "$FAKE_MODE" = crash ]; then exit 1; fi
+exec sleep 60
+`
+
 type sessionReportContract struct {
 	// provider defaults to the case name.
 	provider string
@@ -148,9 +164,8 @@ func sessionReportContracts() map[string]sessionReportContract {
 		},
 		"antigravity": {script: contractStreamLine(`{"event":"init","conversation_id":"%s","init":{}}`)},
 		"dsh": {
-			script: contractStreamScript(`printf '{"v":1,"type":"ready","runtime":"dsh","plugin_version":"test","capabilities":{}}\n'
-printf '{"v":1,"type":"session","request_id":"task-1","session_id":"%s"}\n' "$FAKE_SESSION"`),
-			cfg: Config{TaskID: "task-1"},
+			script: contractDshScript,
+			cfg:    Config{TaskID: "task-1"},
 		},
 		"copilot": {
 			script: contractStreamScript(`case "$*" in
