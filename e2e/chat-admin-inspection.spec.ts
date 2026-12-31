@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import pg from "pg";
 import { TestApiClient } from "./fixtures";
+import { signIn } from "./helpers";
 
 test("admins inspect another admin's Mattermost chat without changing it", async ({ page }, testInfo) => {
   const owner = new TestApiClient();
@@ -50,10 +51,7 @@ test("admins inspect another admin's Mattermost chat without changing it", async
        VALUES ($1, $2, 'mattermost', 'fake-direct-channel', 'p2p', '{"channel_id":"fake-direct-channel","sender_username":"alice.example"}')`,
       [sessionId, installationId],
     );
-    await page.addInitScript((token) => {
-      localStorage.setItem("multica_token", token);
-      localStorage.setItem("multica:chat:isOpen", "false");
-    }, ownerLogin.token);
+    await signIn(page, ownerLogin.token);
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`/${workspace.slug}/chat`);
     const filter = page.getByRole("combobox", { name: "Chat owner" });

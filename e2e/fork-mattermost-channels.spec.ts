@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import pg from "pg";
 import { TestApiClient } from "./fixtures";
+import { signIn } from "./helpers";
 
 // The app, authentication, membership and agent are real isolated fixtures.
 // Only the external bot connection is simulated: no live Mattermost server,
@@ -56,7 +57,7 @@ test("Mattermost keeps its full connection form in the shared Channels dialog", 
       };
       await route.fulfill({ json: installation });
     });
-    await page.addInitScript((token) => localStorage.setItem("multica_token", token), login.token);
+    await signIn(page, login.token);
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`/${workspace.slug}/agents/${agentId}?view=channels`);
     await page
