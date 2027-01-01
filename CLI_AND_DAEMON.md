@@ -41,9 +41,10 @@ cp server/bin/multica /usr/local/bin/multica
 multica update
 ```
 
-`multica update` and the runtime's web Update action download CLI releases from
-`Tr0sT/multica`, verify their SHA-256 checksum, and replace the installed binary.
-They do not run `brew upgrade`, even for a binary installed under Homebrew.
+`multica update` and the runtime's web Update action read the latest version and
+download CLI releases from `Tr0sT/multica` on `github.com`, without calling the GitHub
+API by default. They verify the SHA-256 checksum and replace the installed binary;
+they do not run `brew upgrade`, even for a binary installed under Homebrew.
 The backend's source repository does not select the update source.
 
 Install this fork's CLI once before using either update path: an older CLI still
@@ -69,6 +70,9 @@ The metadata mirror must serve `/repos/Tr0sT/multica/releases/latest` and
 `/repos/Tr0sT/multica/releases/tags/<tag>`. The artifact mirror must serve
 `/<tag>/<asset-name>` and preserve the published `checksums.txt` contents.
 When these variables are unset, the fork's GitHub releases are used.
+When only `MULTICA_RELEASE_DOWNLOAD_BASE_URL` is set, the CLI still reads the latest
+version from `github.com`. If your network allows `api.github.com` but not
+`github.com`, also set `MULTICA_RELEASE_API_BASE_URL=https://api.github.com`.
 
 ## Quick Start
 
