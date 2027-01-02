@@ -50,8 +50,10 @@ func (h *Handler) gatePublicChatSessionForReader(w http.ResponseWriter, r *http.
 			return db.ChatSession{}, false
 		}
 	}
-	agent, err := h.Queries.GetAgentInWorkspace(r.Context(), db.GetAgentInWorkspaceParams{ID: session.AgentID, WorkspaceID: workspaceUUID})
-	if err != nil || (inspecting && agent.Kind != "user") {
+	// Builder sessions use hidden system agents. Their creator retains the
+	// upstream owner read path, but admin inspection must never expose them.
+	agent, err := h.Queries.GetAgent(r.Context(), session.AgentID)
+	if err != nil || agent.WorkspaceID != workspaceUUID || (inspecting && agent.Kind != "user") {
 		writeError(w, http.StatusNotFound, "agent not found")
 		return db.ChatSession{}, false
 	}
